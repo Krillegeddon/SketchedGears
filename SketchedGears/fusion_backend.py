@@ -10,6 +10,7 @@ from .naming import next_gear_name, validate_gear_name
 
 
 from .identity import ATTRIBUTE_GROUP
+from .sketch_compute import batched_sketch_compute
 
 
 def _helper_points(tooth):
@@ -56,6 +57,7 @@ def prepare_inputs(design,sketch,anchor,shape,expressions,input_keys=INPUT_KEYS,
     return InlineExpressions(shape.parameters,[shape.name(k) for k in input_keys]),None
 
 
+@batched_sketch_compute
 def create_gear(design, sketch, center, values, expressions, name=None, *, local_inputs=True):
     """Called only in a command execute transaction (Fusion rolls back failures)."""
     if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
@@ -85,8 +87,6 @@ def create_gear(design, sketch, center, values, expressions, name=None, *, local
         points[names] = result
         return result
 
-    # Deliberately do not defer compute: this may be an existing sketch with a
-    # downstream Extrude. Existing unrelated geometry is never deleted.
     # Two construction points share the root corner and fillet centre calculations
     # through their ordinary coordinate dimensions. They create no User Parameters.
     helpers = _helper_points(tooth)
@@ -132,6 +132,7 @@ def create_gear(design, sketch, center, values, expressions, name=None, *, local
     return prefix
 
 
+@batched_sketch_compute
 def compact_sketch_parameters(design, sketch):
     """Upgrade legacy gears in the active sketch without replacing their curves.
 

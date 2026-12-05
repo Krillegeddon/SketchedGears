@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="480" viewBox="0 0 1120 480">
 <defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#475569"/></marker></defs>
 <rect width="1120" height="480" fill="#f8fafc"/>
-<g font-family="sans-serif" fill="#172033"><text x="28" y="34" font-size="22">Sketched Rack — mathematical preview</text>
+<g font-family="sans-serif" fill="#172033"><text x="28" y="34" font-size="22">Rack — mathematical preview</text>
 <text x="28" y="60" font-size="14">6 teeth · Module 1 mm · Pressure angle 20° · Sharp roots</text></g>
 <polygon points="74.527,248.750 95.000,305.000 111.379,350.000 149.307,350.000 165.686,305.000 186.159,248.750 215.898,248.750 236.372,305.000 252.750,350.000 290.679,350.000 307.058,305.000 327.531,248.750 357.270,248.750 377.743,305.000 394.122,350.000 432.051,350.000 448.429,305.000 468.902,248.750 498.642,248.750 519.115,305.000 535.494,350.000 573.422,350.000 589.801,305.000 610.274,248.750 640.013,248.750 660.487,305.000 676.865,350.000 714.794,350.000 731.173,305.000 751.646,248.750 781.385,248.750 801.858,305.000 818.237,350.000 856.166,350.000 872.544,305.000 893.018,248.750 922.757,248.750 922.757,125.000 74.527,125.000" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"/>
 <line x1="35" y1="305" x2="1040" y2="305" stroke="#d97706" stroke-dasharray="7 5"/>

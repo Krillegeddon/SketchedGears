@@ -1,4 +1,6 @@
 """Drive a chosen line by an exact open-belt centre distance, without callbacks."""
+from .sketch_compute import batched_sketch_compute
+
 import json
 import uuid
 from contextlib import contextmanager
@@ -18,8 +20,8 @@ _SOLVER_CODEC=InputCodec('cm',.05,.01)
 def _stage(description):
     try:
         yield
-    except ValueError:
-        raise
+    except ValueError as error:
+        raise ValueError('Timing Distance Line — '+description+': '+str(error)) from error
     except Exception as error:
         raise RuntimeError('Timing Distance Line — '+description+': '+str(error)) from error
 
@@ -32,30 +34,10 @@ def line_definition(sketch,line):
     return json.loads(attribute.value)
 
 
-def check_line(sketch,line):
-    if line.parentSketch!=sketch or abs(line.startSketchPoint.geometry.z)>1e-6 or abs(line.endSketchPoint.geometry.z)>1e-6:
-        raise ValueError('Choose a straight line on the active sketch plane.')
-    if line.isFixed or (line.startSketchPoint.isFixed and line.endSketchPoint.isFixed):
-        raise ValueError('The line is fixed. Release its fixed length/position before linking its length.')
-    if line.isReference:
-        raise ValueError('A projected/reference line cannot be driven. Choose a locally drawn line.')
-    if line.length<=1e-6:raise ValueError('Choose a nonzero-length line.')
+from .line_dimension import check_line, _length_dimension
 
 
-def _length_dimension(sketch,line):
-    aligned=adsk.fusion.DimensionOrientations.AlignedDimensionOrientation
-    for dimension in sketch.sketchDimensions:
-        linear=adsk.fusion.SketchLinearDimension.cast(dimension)
-        if linear and linear.isDriving:
-            a,b=linear.entityOne,linear.entityTwo
-            start,end=line.startSketchPoint,line.endSketchPoint
-            if (a==start and b==end) or (a==end and b==start):
-                if linear.orientation==aligned:return linear
-                raise ValueError('Remove the existing horizontal/vertical endpoint dimension first; this command needs an aligned length dimension.')
-    return sketch.sketchDimensions.addDistanceDimension(line.startSketchPoint,line.endSketchPoint,
-                                                       aligned,line.endSketchPoint.geometry,True)
-
-
+@batched_sketch_compute
 def create_distance_line(design,sketch,line,input_values,expressions):
     """Execute transaction only: API errors roll back helper geometry and edits."""
     if design.designType!=adsk.fusion.DesignTypes.ParametricDesignType:
@@ -76,7 +58,9 @@ def create_distance_line(design,sketch,line,input_values,expressions):
         refs={}
         for key in DISTANCE_INPUT_KEYS:
             record=records[key]
-            parameter=parameter_for(design,sketch,record)
+            label = 'Pitch' if key == 'module' else key.replace('_', ' ').title()
+            with _stage('resolving '+label+' input dimension'):
+                parameter=parameter_for(design,sketch,record)
             codec=InputCodec(record['unit'],record['offset'],record['scale'])
             source=expressions[key]
             source=design.unitsManager.standardizeExpression(source,record['unit']) if record['unit'] else source
@@ -98,7 +82,8 @@ def create_distance_line(design,sketch,line,input_values,expressions):
     for i in range(NEWTON_STEPS+1):
         formula=initial_expression(length,one,two) if i==0 else step_expression(previous,length,one,two)
         if saved:
-            dimension=resolve(design,sketch,saved['helperDimensions'][i])
+            with _stage(f'resolving calculation dimension {i+1}'):
+                dimension=resolve(design,sketch,saved['helperDimensions'][i])
         else:
             diameter=_SOLVER_CODEC.encode_value(result.iterations[i])
             with _stage(f'creating calculation circle {i+1}'):

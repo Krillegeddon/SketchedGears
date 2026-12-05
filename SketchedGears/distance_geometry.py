@@ -76,7 +76,7 @@ def distance_from_inputs(values):
         raise ValueError('Module must be finite and greater than zero.')
     for label,count in (('Belt',belt_teeth),('Wheel 1',one),('Wheel 2',two)):
         if not math.isfinite(count) or int(count) != count or count < 8 or count > 512:
-            raise ValueError(label+' Number Of Teeth must be an integer from 8 to 512.')
+            raise ValueError(f'{label} Number Of Teeth must be an integer from 8 to 512; evaluated value: {count!r}.')
     return centre_distance(math.pi*module*belt_teeth,module*one/2,module*two/2)
 
 

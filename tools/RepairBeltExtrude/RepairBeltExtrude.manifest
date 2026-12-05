@@ -1,0 +1,9 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "script",
+  "author": "SketchedGears",
+  "description": {"": "Explicitly rebind one belt Extrude to its current toothed ring profile without recreating the feature. Run on a saved copy and inspect before saving."},
+  "version": "0.1.0",
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

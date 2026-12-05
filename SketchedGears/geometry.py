@@ -174,7 +174,7 @@ def _build_tooth(teeth, size, root_fillet, prefix, pressure_angle, backlash, pit
     if not all(math.isfinite(v) for v in (teeth, size, root_fillet, pressure_angle, backlash)):
         raise ValueError("All parameters must be finite numbers.")
     if int(teeth) != teeth or not MIN_TEETH <= teeth <= MAX_TEETH:
-        raise ValueError(f"Number Of Teeth must be an integer from {MIN_TEETH} to {MAX_TEETH}.")
+        raise ValueError(f"Number Of Teeth must be an integer from {MIN_TEETH} to {MAX_TEETH}; evaluated value: {teeth!r}.")
     if size <= 0 or root_fillet <= 0:
         raise ValueError(("Pitch Diameter" if pitch_driven else "Module") + " and Root Fillet Radius must be greater than zero.")
     if not 0 < pressure_angle < math.pi/4:

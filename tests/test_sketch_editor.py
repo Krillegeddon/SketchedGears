@@ -27,7 +27,7 @@ class EditorTests(unittest.TestCase):
         fusion.Design = SimpleNamespace(cast=lambda value:value)
         store = ModuleType('SketchedGears.sketch_storage')
         store.ATTRIBUTE_GROUP = 'SketchedGears'
-        store.objects = lambda sketch:[{'anchorToken':'token','prefix':'Cog','name':'Cog'}]
+        store.objects = lambda sketch:[{'anchorToken':'token','prefix':'Cog','name':'Cog','kind':'spur-gear'}]
         store.resolve = lambda *a:self.anchor
         for name in ('load_object','read_inputs','build_edited_shape','edit_object'):
             setattr(store,name,lambda *a:None)
@@ -112,7 +112,7 @@ class EditorTests(unittest.TestCase):
                     dict(name='Ring',prefix='Ring',kind='internal-gear',inputRecords={k:{} for k in keys+['back_thickness']}),
                     dict(name='Wheel',prefix='Wheel',kind='timing-cogwheel',inputRecords={k:{} for k in ('teeth','clearance','module','thickness','tooth_height')}),
                     dict(name='Distance',prefix='TimingDistanceExample',kind='timing-distance-line',inputRecords={k:{} for k in ('module','belt_teeth','wheel_one_teeth','wheel_two_teeth')})]
-        e.objects = lambda sketch:metadata
+        e.stored_objects = lambda sketch:metadata
         e.load_object = lambda sketch,prefix:next(m for m in metadata if m['prefix'] == prefix)
         sources = dict(teeth='12',module='1 mm',fillet='0.15 mm',pressure_angle='20 deg',backlash='0 mm',back_thickness='2 mm',thickness='2 mm',tooth_height='1 mm',clearance='0.1 mm',belt_teeth='64',wheel_one_teeth='12',wheel_two_teeth='24')
         e.read_inputs = lambda design,sketch,m:({}, {k:sources[k] for k in m['inputRecords']})
@@ -171,15 +171,10 @@ class EditorTests(unittest.TestCase):
         self.assertTrue(s.entries['tooth_height'].isVisible)
         self.assertIn('Independent',s.status.text)
 
-    def test_distance_line_editor_shows_four_inputs_and_centre_distance(self):
-        e,s,_=self.make_session()
-        s.choose('TimingDistanceExample')
-        metadata,expressions,_=s.read()
-        self.assertEqual(metadata['kind'],'timing-distance-line')
-        self.assertEqual(set(expressions),{'module','belt_teeth','wheel_one_teeth','wheel_two_teeth'})
-        self.assertFalse(s.entries['teeth'].isVisible)
-        self.assertIn('Centre Distance: 144',s.status.text)
-        self.assertTrue(s.validate())
+    def test_retired_distance_line_is_not_offered_in_editor(self):
+        e,s,_ = self.make_session()
+        self.assertNotIn('timing-distance-line', e._LABELS)
+        self.assertFalse(any(item['kind'] == 'timing-distance-line' for item in e.objects(self.sketch)))
 
     def test_registration_only_adds_menu_command_without_global_events_or_graphics(self):
         e = self.editor
@@ -207,3 +202,19 @@ class EditorTests(unittest.TestCase):
         point=SimpleNamespace(parentSketch=self.sketch,attributes=SimpleNamespace(
             itemByName=lambda group,name:None,itemsByGroup=lambda group:[SimpleNamespace(name='Cog',value='center')]))
         self.assertEqual(e._selection_target([SimpleNamespace(entity=point)]),(self.sketch,'Cog'))
+
+    def test_pitch_labels_and_conversion_switch_without_changing_gear_module(self):
+        import math
+        _, s, _ = self.make_session()
+        for prefix in ('Belt', 'Wheel'):
+            s.choose(prefix)
+            self.assertEqual(s.entries['module'].name, 'Pitch')
+            # Existing stored module 1 mm is displayed as pitch PI mm.
+            self.assertAlmostEqual(self.values_seen[-1][1]['module'], .1)
+            s.entries['module'].expression = '5 mm'
+            _, expressions, _ = s.read()
+            self.assertEqual(expressions['module'], '(5 mm) / PI')
+            self.assertAlmostEqual(self.values_seen[-1][1]['module'], .5/math.pi)
+        s.choose('Cog')
+        self.assertEqual(s.entries['module'].name, 'Module')
+        self.assertEqual(s.entries['module'].expression, '1 mm')

@@ -1,4 +1,4 @@
-# Sketched Rack: mathematics and references
+# Rack: mathematics and references
 
 Introduced in version 0.6, simplified to sharp root corners in version 0.7. Local mathematics and expressions have been tested. The user verified creation in 0.6.5; version 0.7 and native edits after creation still need verification in Fusion.
 

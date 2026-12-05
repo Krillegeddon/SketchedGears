@@ -1,0 +1,9 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "script",
+  "author": "SketchedGears",
+  "description": {"": "Track the same belt Extrude after a shared tooth parameter changes 60 to 100 and back; distinguish missing inner contour from lost profile selection."},
+  "version": "0.1.0",
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

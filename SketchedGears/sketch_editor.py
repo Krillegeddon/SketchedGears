@@ -3,16 +3,19 @@
 All edits happen in a command transaction. No canvas graphics or global selection
 listeners are created; geometry picking is limited to the open edit dialog.
 """
+from .timing_pitch import TIMING_KINDS, timing_input, pitch_expression
+from .input_expressions import is_valid_expression, evaluate_expression
+
 import traceback
 
 import adsk.core
 import adsk.fusion
 
-from .sketch_storage import (ATTRIBUTE_GROUP,objects,load_object,read_inputs,build_edited_shape,
+from .sketch_storage import (ATTRIBUTE_GROUP,objects as stored_objects,load_object,read_inputs,build_edited_shape,
                              edit_object,resolve)
 
 COMMAND_ID = 'SketchedGears_EditSketchObject'
-_LABELS = {'spur-gear':'Cogwheel','rack':'Rack','timing-belt':'Timing Belt','timing-cogwheel':'Timing Pulley','internal-gear':'Internal Gear','timing-distance-line':'Timing Distance Line'}
+_LABELS = {'spur-gear':'Cogwheel','rack':'Rack','timing-belt':'Timing Belt','timing-cogwheel':'Timing Pulley','internal-gear':'Internal Gear'}
 _FIELDS = {'teeth':('Number Of Teeth',''),'module':('Module','mm'),
            'fillet':('Root Fillet Radius','mm'),'pressure_angle':('Pressure Angle','deg'),
            'backlash':('Backlash','mm'),'back_thickness':('Back Thickness','mm'),
@@ -23,6 +26,12 @@ _FIELDS = {'teeth':('Number Of Teeth',''),'module':('Module','mm'),
            'wheel_two_teeth':('Wheel 2 Number Of Teeth','')}
 _handlers = []
 _sessions = []
+
+
+def objects(sketch):
+    # Old native dimensions remain in saved designs, but the retired tool is
+    # no longer offered as an editable object.
+    return [item for item in stored_objects(sketch) if item['kind'] in _LABELS]
 
 
 def _log():
@@ -54,11 +63,6 @@ def _target_for_entity(entity):
     attributes = getattr(entity,'attributes',None)
     if not sketch or native_parent != native_sketch:
         return None
-    distance_tag = attributes.itemByName('SketchedGearsTimingDistance','definition') if attributes else None
-    if distance_tag:
-        prefix='TimingDistance'+distance_tag.value
-        if any(m['prefix']==prefix for m in objects(sketch)):
-            return sketch,prefix
     allowed = {m['prefix'] for m in objects(sketch)}
     tagged = (attributes.itemsByGroup(ATTRIBUTE_GROUP) or []) if attributes else []
     for attr in tagged:
@@ -139,6 +143,9 @@ class Session:
         try:
             metadata = self.current()
             _,expressions = read_inputs(self.design,self.sketch,metadata)
+            timing = metadata['kind'] in TIMING_KINDS
+            if timing:
+                expressions['module'] = pitch_expression(expressions['module'])
             # Fusion can reject deleting and recreating identical input ids in
             # inputChanged. Create each field once and only switch visibility.
             for key,entry in self.entries.items():
@@ -150,6 +157,8 @@ class Session:
                     label,unit = _FIELDS[key]
                     self.entries[key] = self.command.commandInputs.addValueInput('edit_'+key,label,unit,
                         adsk.core.ValueInput.createByString(expressions[key]))
+            self.entries['module'].name = 'Pitch' if timing else 'Module'
+            self.entries['module'].tooltip = 'Distance between teeth along the pitch line.' if timing else 'Metric gear module.'
             self.validate()
         finally:
             self.loading = False
@@ -161,19 +170,21 @@ class Session:
             entry = self.entries[key]
             unit = _FIELDS[key][1]
             units = self.design.unitsManager
-            if not entry.isValidExpression or not units.isValidExpression(entry.expression,unit):
+            if not entry.isValidExpression or not is_valid_expression(units,entry.expression,unit):
                 raise ValueError('Enter a valid expression for '+entry.name+'.')
-            values[key] = units.evaluateExpression(entry.expression,unit)
-            expressions[key] = units.standardizeExpression(entry.expression,unit) if unit else entry.expression
+            value = evaluate_expression(units,entry.expression,unit)
+            expression = units.standardizeExpression(entry.expression,unit) if unit else entry.expression
+            if metadata['kind'] in TIMING_KINDS:
+                value, expression = timing_input(key, value, expression)
+            values[key] = value
+            expressions[key] = expression
         shape = build_edited_shape(self.design,self.sketch,metadata,values)
         return metadata,expressions,shape
 
     def validate(self):
         try:
             metadata,_,shape = self.read()
-            if metadata['kind'] == 'timing-distance-line':
-                text = f"Centre Distance: {shape.values[shape.name('centre_distance')]*10:.6g} mm."
-            elif metadata['kind'] == 'rack':
+            if metadata['kind'] == 'rack':
                 span = shape.values[shape.name('linear_pitch')]*shape.values[shape.name('teeth')]*10
                 text = f'Pattern span: {span:.6g} mm.'
             else:
@@ -301,8 +312,9 @@ class Created(adsk.core.CommandCreatedEventHandler):
 def register(ui,panel):
     definition = ui.commandDefinitions.itemById(COMMAND_ID)
     if not definition:
-        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,'Edit SketchedGears Object',
-            'Edit a cogwheel, rack, timing belt, timing pulley, timing distance line or internal gear.')
+        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,'Edit Object',
+            'Edit a cogwheel, rack, timing belt, timing pulley or internal gear.')
+    definition.name = 'Edit Object'
     _connect(definition.commandCreated,Created(),_handlers)
     if not panel.controls.itemById(COMMAND_ID):
         panel.controls.addCommand(definition)

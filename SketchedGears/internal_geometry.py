@@ -18,7 +18,7 @@ def build_internal_gear(teeth,module,root_fillet,pressure_angle=DEFAULT_PRESSURE
     if not all(math.isfinite(v) for v in (teeth,module,root_fillet,pressure_angle,backlash,back_thickness)):
         raise ValueError('All internal gear inputs must be finite numbers.')
     if int(teeth) != teeth or not MIN_INTERNAL_TEETH <= teeth <= MAX_TEETH:
-        raise ValueError(f'Number Of Teeth must be an integer from {MIN_INTERNAL_TEETH} to {MAX_TEETH}.')
+        raise ValueError(f'Number Of Teeth must be an integer from {MIN_INTERNAL_TEETH} to {MAX_TEETH}; evaluated value: {teeth!r}.')
     if min(module,root_fillet,back_thickness) <= 0:
         raise ValueError('Module, Root Fillet Radius and Back Thickness must be greater than zero.')
     if not 0 < pressure_angle < math.pi/4:

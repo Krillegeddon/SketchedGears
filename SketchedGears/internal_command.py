@@ -1,4 +1,6 @@
-"""Sketch > Create > Sketched Internal Gear command and dialog."""
+"""Sketch > Create > Internal Gear command and dialog."""
+
+from .input_expressions import is_valid_expression, evaluate_expression
 
 import traceback
 import math
@@ -46,7 +48,7 @@ class Session:
         self.back_thickness.tooltip = "Radial material thickness outside the tooth roots. Not the extrusion width."
         inputs.addTextBoxCommandInput("fixed", "", "Internal involute · No profile shift\nMatch Module and Pressure Angle to the pinion.", 3, True)
         self.status = inputs.addTextBoxCommandInput("status", "", "", 3, True)
-        self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Inputs are stored in this sketch. Edit via Edit SketchedGears Object."
+        self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Inputs are stored in this sketch. Edit via Edit Object."
         self.module.tooltip = "Metric module in mm. Pitch Diameter = Module × Number Of Teeth. Expressions may reference a shared module parameter."
         self.pitch_info.tooltip = "Calculated reference diameter. Controlled by Module and Number Of Teeth."
         self.fillet.tooltip = "Positive sampled tangent root radius. Must fit the adjoining root and involute segments."
@@ -71,9 +73,9 @@ class Session:
         values, expressions = [], {}
         for key, entry, unit in (("teeth", self.teeth, ""), ("module", self.module, "mm"), ("fillet", self.fillet, "mm"),
                                  ("pressure_angle", self.pressure, "deg"), ("backlash", self.backlash, "mm"), ("back_thickness", self.back_thickness, "mm")):
-            if not entry.isValidExpression or not units.isValidExpression(entry.expression, unit):
+            if not entry.isValidExpression or not is_valid_expression(units,entry.expression, unit):
                 raise ValueError(f"Enter a valid expression for {entry.name}.")
-            values.append(units.evaluateExpression(entry.expression, unit))
+            values.append(evaluate_expression(units,entry.expression, unit))
             expressions[key] = entry.expression
         tooth = build_internal_gear_from_inputs(values, prefix=name)
         return center, values, expressions, tooth
@@ -113,8 +115,8 @@ class Validate(adsk.core.ValidateInputsEventHandler):
             s.pitch_info.text = "—"
             if s.teeth.isValidExpression and s.module.isValidExpression:
                 units = s.design.unitsManager
-                teeth = units.evaluateExpression(s.teeth.expression, "")
-                module = units.evaluateExpression(s.module.expression, "mm")
+                teeth = evaluate_expression(units,s.teeth.expression, "")
+                module = evaluate_expression(units,s.module.expression, "mm")
                 diameter = teeth * module
                 if math.isfinite(diameter) and teeth > 0 and module > 0:
                     s.pitch_info.text = f"{diameter*10:.6g} mm"
@@ -167,9 +169,9 @@ class CommandCreated(adsk.core.CommandCreatedEventHandler):
             sketch = adsk.fusion.Sketch.cast(app.activeEditObject)
             design = adsk.fusion.Design.cast(app.activeProduct)
             if not sketch or not design:
-                raise ValueError("Start editing a sketch before running Sketched Internal Gear.")
+                raise ValueError("Start editing a sketch before running Internal Gear.")
             if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
-                raise ValueError("Enable Capture Design History before running Sketched Internal Gear.")
+                raise ValueError("Enable Capture Design History before running Internal Gear.")
             selected = None
             selections = app.userInterface.activeSelections
             if selections.count == 1:
@@ -187,7 +189,8 @@ class CommandCreated(adsk.core.CommandCreatedEventHandler):
 def register(ui,panel):
     definition = ui.commandDefinitions.itemById(COMMAND_ID)
     if not definition:
-        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,"Sketched Internal Gear","Create an internal involute ring gear around a sketch point.")
+        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,"Internal Gear","Create an internal involute ring gear around a sketch point.")
+    definition.name = 'Internal Gear'
     _connect(definition.commandCreated,CommandCreated(),_handlers)
     if not panel.controls.itemById(COMMAND_ID):
         panel.controls.addCommand(definition)

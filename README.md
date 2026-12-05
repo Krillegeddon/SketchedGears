@@ -1,23 +1,92 @@
 # SketchedGears
 
-New development session: read the [handoff and current project status](docs/session-handoff.md) first.
+Watch the demos on YouTube:
 
-**Version 0.14.4 — SketchedGears**, with the experimental sketch-local editor. New objects store their inputs as sketch dimensions and are edited through **Create → Sketched Gears → Edit SketchedGears Object**. The Create commands do not create User Parameters. [Try the experiment and read its limitations](docs/sketch-local-editor.md). Older objects are not converted automatically.
+- [Timing pulleys and belts](https://www.youtube.com/watch?v=a23I2qnoe5c)
+- [Cogwheels and racks](https://www.youtube.com/watch?v=_UNanHQFZHA)
 
-**As of 0.14.4, there is no Name field.** Objects receive automatic internal IDs, without new User Parameters. Edit by selecting an object in the editor or picking its centre/start point/tagged geometry. [Installation package](dist/SketchedGears-0.14.4.zip).
+Create parametric gears, timing belts, pulleys and racks in Autodesk Fusion sketches.
+
+## Installation — download, copy, run
+
+### 1. Download from GitHub
+
+**[Download SketchedGears as a ZIP file](https://github.com/Krillegeddon/SketchedGears/archive/refs/heads/main.zip).**
+
+You can also download it from the [project page](https://github.com/Krillegeddon/SketchedGears):
+click the green **Code** button above the file list, then **Download ZIP**.
+You do not need Git or to clone the repository.
+
+Extract the ZIP file (on Windows, right-click it and choose **Extract All**).
+Open the extracted `SketchedGears-main` folder. Inside it, find the **`SketchedGears`**
+folder containing `SketchedGears.py`, `SketchedGears.manifest` and the other add-in files.
+**Copy this entire inner folder**, including all its files and subfolders.
+
+### 2. Copy it to Fusion's AddIns folder
+
+**Windows:** press **Win + R**, paste this path and press **Enter**:
+
+```text
+%APPDATA%\Autodesk\Autodesk Fusion 360\API\AddIns
+```
+
+**macOS:** in Finder, press **Cmd + Shift + G**, paste this path and press **Return**:
+
+```text
+~/Library/Application Support/Autodesk/Autodesk Fusion 360/API/AddIns
+```
+
+Paste the `SketchedGears` folder there. The result should look like this:
+
+```text
+AddIns/
+└── SketchedGears/
+    ├── SketchedGears.py
+    ├── SketchedGears.manifest
+    └── ...the other add-in files and folders
+```
+
+Some Fusion installations use **Autodesk Fusion** instead of **Autodesk Fusion 360**
+in the path. If the folder does not exist, use your existing Fusion API folder;
+create `AddIns` inside it if needed. You can also use **Add from device** in
+**Scripts and Add-Ins** to select the copied `SketchedGears` folder (or its
+`SketchedGears.py` file, if the dialog asks for a file).
+[Autodesk's installation instructions](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/UsingSamplesFromGitHub_UM.htm)
+cover locating and registering add-ins.
+
+### 3. Start the add-in
+
+1. Open Fusion and go to **Utilities → Add-Ins → Scripts and Add-Ins**.
+2. Open the **Add-Ins** tab and select **SketchedGears**. If it is not listed,
+   use **Add from device** as described above.
+3. Click **Run** and enable **Run on Startup** to load it automatically next time.
+4. Create or edit a sketch. The commands are under **Create → Sketched Gears**.
+
+### Updating an existing installation
+
+Stop **SketchedGears** in **Scripts and Add-Ins**, download and extract the ZIP
+again, and replace the installed `SketchedGears` folder with the new inner folder.
+Start the add-in again. If Fusion still shows the old behaviour, close and reopen
+Fusion to clear previously loaded Python modules.
+
+## About SketchedGears
+
+**Version 0.14.4 — SketchedGears**, with the experimental sketch-local editor. New objects store their inputs as sketch dimensions and are edited through **Create → Sketched Gears → Edit Object**. The Create commands do not create User Parameters. [Try the experiment and read its limitations](docs/sketch-local-editor.md). Older objects are not converted automatically.
+
+**As of 0.14.4, there is no Name field.** Objects receive automatic internal IDs, without new User Parameters. Edit by selecting an object in the editor or picking its centre/start point/tagged geometry.
 
 All commands are grouped under **Sketch → Create → Sketched Gears**.
 
-A Python add-in for Autodesk Fusion with six creation commands in an active **2D sketch**:
+A Python add-in for Autodesk Fusion with six sketch commands in an active **2D sketch**:
 
-- **Create → Sketched Gears → Sketched Cogwheel** — gear from a centre point.
-- **Create → Sketched Gears → Sketched Rack** — rack from a pitch line, start point and back point.
-- **Create → Sketched Gears → Sketched Timing Belt** — trapezoidal belt definition and circular print layout.
-- **Create → Sketched Gears → Sketched Timing Pulley** — independent timing pulley from module, tooth count and belt profile dimensions.
-- **Create → Sketched Gears → Sketched Timing Distance Line** — drives a line length from module, belt tooth count and two pulley tooth counts.
-- **Create → Sketched Gears → Sketched Internal Gear** — rigid ring gear with internal involute teeth.
+- **Create → Sketched Gears → Cogwheel** — gear from a centre point.
+- **Create → Sketched Gears → Rack** — rack from a pitch line, start point and back point.
+- **Create → Sketched Gears → Timing Belt** — trapezoidal belt definition and circular print layout.
+- **Create → Sketched Gears → Length Constraint** — sets a normal line length dimension from pitch and belt/pulley tooth counts.
+- **Create → Sketched Gears → Timing Pulley** — independent timing pulley from pitch, tooth count and belt profile dimensions.
+- **Create → Sketched Gears → Internal Gear** — rigid ring gear with internal involute teeth.
 
-For **Sketched Cogwheel**, select a centre point and enter five geometry parameters:
+For **Cogwheel**, select a centre point and enter five geometry parameters:
 
 - **Number Of Teeth** — integer tooth count, 8–128 in the first version.
 - **Module** — metric module in mm, default 1 mm. A positive value or an expression referencing a shared module parameter.
@@ -33,32 +102,23 @@ Backlash is distributed symmetrically between the two tooth flanks and does not 
 
 **8 and 10 teeth are supported as sketch contours.** At low tooth counts, undercut and interference with the mating gear are relevant. This model retains its simplified root transition and calculates neither tool-generated undercut nor profile shift. A closed contour therefore does not mean that a gear pair will work without interference. See [KHK's explanation of undercut](https://khkgears.us/media/e5hdctid/gear-solutions_khk_addendum-modification-and-undercut.pdf).
 
-## Install and run
+## Create your first gear
 
-Do not copy `__pycache__` folders or `.pyc` files to Fusion. If startup reports `ValueError: bad marshal data`, close Fusion and delete `__pycache__` in the installed `SketchedGears` folder. Then copy the entire current add-in folder and restart Fusion; Python recreates its cache.
-
-On startup failure, version 0.13.1 displays an error dialog and saves the full error text to `SketchedGears-startup.log` in the operating system's temporary folder. On Windows, press **Win + R**, enter `%TEMP%\SketchedGears-startup.log` and press Enter. **Ctrl + Alt + C** opens Fusion's Text Commands panel. An import or registration error in Timing Distance Line is reported separately so the other commands can start.
-
-When upgrading across the rename, stop and unregister the previous installation in Scripts and Add-Ins. Then register the `SketchedGears/` subfolder as described below and restart Fusion. Older test objects must be recreated; compatibility with the previous internal document identifier is not retained.
-
-1. Download the entire project to the computer running Fusion, on Windows or macOS.
-2. Open **Utilities → Scripts and Add-Ins** in Fusion.
-3. Add an add-in from your device and select the **`SketchedGears/`** subfolder, which contains `SketchedGears.py` and `SketchedGears.manifest`.
-4. Run **SketchedGears**. Enable Run on Startup when you want it to start with Fusion.
-5. Edit a 2D sketch with Capture Design History enabled. Select a point and open **Create → Sketched Gears → Sketched Cogwheel**.
-6. Enter values or expressions referencing existing User Parameters and press OK.
-7. Finish the sketch and extrude the gear's closed profile using Fusion's standard Extrude.
+1. Create or edit a **2D sketch** with **Capture Design History** enabled.
+2. Open **Create → Sketched Gears → Cogwheel** and select a centre point.
+3. Enter the tooth count and dimensions, then press **OK**.
+4. Finish the sketch and use Fusion's standard **Extrude** on the gear profile.
 
 The point can also be selected in the dialog. Construction geometry consists of the pitch circle and two radii bounding one tooth pitch. Only the master tooth's normal contour is included in a **true circular sketch pattern** with `Number Of Teeth` total instances, including the original.
 
-## Sketched Rack
+## Rack
 
 Since version **0.7**, the rack has sharp root corners. The Fillet field, root fillet calculations and their helper points/dimensions have been removed. The master tooth has 6 normal line segments instead of 18. The gear's fillet is retained.
 
 1. Draw a straight **Pitch Line**, usually as construction geometry.
 2. Create or select a **Start Point** on the line. It marks where the first tooth's rising flank crosses the pitch line, not the contour's leftmost edge. The root corner lies slightly behind the point.
 3. Create or select a **Back Point** on the back of the rack. The point must lie both to one side of the pitch line and forward or backward from the start point along the line.
-4. Open **Create → Sketched Gears → Sketched Rack** and select the line and both points. All references must be in the same active sketch. They can also be preselected.
+4. Open **Create → Sketched Gears → Rack** and select the line and both points. All references must be in the same active sketch. They can also be preselected.
 5. Enter **Module**, **Number Of Teeth**, **Pressure Angle** and **Backlash**. The rack supports 1–128 teeth.
 6. Check the direction shown in the dialog and press OK. Finish the sketch and extrude the closed profile if desired.
 
@@ -66,21 +126,21 @@ For a horizontal pitch line, a Back Point to the right of the start point makes 
 
 The distance from Back Point to the pitch line determines the backing position. It must exceed **1.25 × Module** to leave material behind the tooth roots. The point's position along the line determines only direction, not rack length. One tooth pitch is `π × Module`; the tooth count controls a native linear sketch pattern. Three normal lines close the backing and ends. The user's original lines retain their construction status. A normal pitch line can therefore split the profile; the user decides which lines should be construction geometry.
 
-In the experiment, the rack's four inputs are stored as model dimensions in the sketch and edited through Edit SketchedGears Object. Height has no extra User Parameter: a construction line through Back Point directly controls the two rear corners. Generated helper lines are construction geometry. Flanks and root corners consist of straight lines. Backlash means tooth thinning along the pitch line for this rack. Existing racks are not changed automatically; the simplified geometry applies to newly created racks.
+In the experiment, the rack's four inputs are stored as model dimensions in the sketch and edited through Edit Object. Height has no extra User Parameter: a construction line through Back Point directly controls the two rear corners. Generated helper lines are construction geometry. Flanks and root corners consist of straight lines. Backlash means tooth thinning along the pitch line for this rack. Existing racks are not changed automatically; the simplified geometry applies to newly created racks.
 
 Direction and tooth side are chosen at creation. Native constraints are intended to follow normal reference movement and height changes; dragging Back Point across the pitch line or across the perpendicular through the start point to reverse an existing rack automatically is not supported in this version.
 
 ![Mathematical rack preview, not a Fusion screenshot](docs/rack-preview.svg)
 
-## Sketched Timing Belt and Sketched Timing Pulley
+## Timing Belt and Timing Pulley
 
-Since version **0.12**, a separate timing system replaces the previous belt. **Sketched Cogwheel**, Rack and Internal Gear retain their standard tooth profiles. Use **Sketched Timing Pulley** for belt drives.
+Since version **0.12**, a separate timing system replaces the previous belt. **Cogwheel**, Rack and Internal Gear retain their standard tooth profiles. Use **Timing Pulley** for belt drives.
 
-First create **Create → Sketched Gears → Sketched Timing Belt** from a centre point:
+First create **Create → Sketched Gears → Timing Belt** from a centre point:
 
 | Input | Meaning |
 | --- | --- |
-| Module | Pitch is `π × Module`. The default `5 mm / PI` gives a 5 mm pitch. |
+| Pitch | Distance between teeth along the pitch line; default `5 mm`. |
 | Number Of Teeth | Determines the belt's pitch length and circular print diameter. |
 | Thickness | Continuous backing material, excluding tooth height; default 2 mm. |
 | Tooth Height | Tooth height from the inside of the backing; default 1.2 mm. |
@@ -88,36 +148,68 @@ First create **Create → Sketched Gears → Sketched Timing Belt** from a centr
 
 Pitch Diameter is displayed as information and refers to the backing's centreline. Extrude the ring region between the toothed inner contour and outer circle. Set the belt's axial width with Extrude.
 
-Run **Create → Sketched Gears → Sketched Timing Pulley** and select a centre point, **Number Of Teeth**, **Module**, **Belt Thickness**, **Tooth Height** and **Clearance** (default 0.1 mm). No belt needs to exist in the document. Match the module, backing thickness and tooth height to the belt. Belt Thickness is needed because the pitch line lies halfway through the backing: the pulley tooth tips lie at `pitch radius − belt thickness/2 − clearance`. The belt tooth count is not needed for the pulley.
+Run **Create → Sketched Gears → Timing Pulley** and select a centre point, **Number Of Teeth**, **Pitch**, **Belt Thickness**, **Tooth Height** and **Clearance** (default 0.1 mm). No belt needs to exist in the document. Match the pitch, backing thickness and tooth height to the belt. Belt Thickness is needed because the pitch line lies halfway through the backing: the pulley tooth tips lie at `pitch radius − belt thickness/2 − clearance`. The belt tooth count is not needed for the pulley.
 
-Both timing objects support **8–512 teeth**, within the contour's validity limits. The belt must be long enough for the entire path. Timing Distance Line calculates nominal centre distance separately.
+Both timing objects support **8–512 teeth**, within the contour's validity limits. The belt must be long enough for the entire path. Length Constraint sets the nominal centre distance on a normal sketch line.
 
-**The profile family is custom and T-inspired, not ISO/T5/HTD/GT2 certified.** Arbitrary Module, Thickness and Tooth Height values mean standard dimensions are not guaranteed. The length-preserving line is assumed to lie halfway through the TPU backing; this needs validation with a test print. Pressure Angle, Backlash and Root Fillet are absent from the timing dialogs. Standard gears are not timing pulleys.
+**The profile family is custom and T-inspired, not ISO/T5/HTD/GT2 certified.** Arbitrary Pitch, Thickness and Tooth Height values mean standard dimensions are not guaranteed. The length-preserving line is assumed to lie halfway through the TPU backing; this needs validation with a test print. Pressure Angle, Backlash and Root Fillet are absent from the timing dialogs. Standard gears are not timing pulleys.
 
-All inputs reside in the sketch, without automatically created User Parameters. **Edit SketchedGears Object** edits the belt's four or the pulley's five values. Since **0.14**, objects are entirely independent; no link or timeline order between belt and pulley is required. Older definitions are not migrated.
+All inputs reside in the sketch, without automatically created User Parameters. **Edit Object** edits the belt's four or the pulley's five values. Since **0.14**, objects are entirely independent; no link or timeline order between belt and pulley is required. Older definitions are not migrated.
 
-You can create shared User Parameters yourself, such as `DriveModule = 2 mm`, `BeltThickness = 2 mm` and `ToothHeight = 1.2 mm`, and enter these names in the corresponding belt and pulley fields. The expressions are saved and drive native sketch dimensions even with the add-in disabled. Without such shared expressions, changing a belt does not affect the pulleys.
+You can create shared User Parameters yourself, such as `DrivePitch = 5 mm`, `BeltThickness = 2 mm` and `ToothHeight = 1.2 mm`, and enter these names in the corresponding belt and pulley fields. The expressions are saved and drive native sketch dimensions even with the add-in disabled. Without such shared expressions, changing a belt does not affect the pulleys.
 
 ![Timing family: mathematical preview at different scales](docs/timing-preview.svg)
 
 See [mathematics, independent inputs and test status](docs/belt-implementation.md). Executable native checks are in **`fusion_checks/TimingSmoke/`**, but have not been run in Fusion here.
 
-## Sketched Timing Distance Line
+## Length Constraint
 
-1. Draw a straight line, preferably construction geometry. Leave its length free; constrain position/direction as needed.
-2. Open **Create → Sketched Gears → Sketched Timing Distance Line** and select the line.
-3. Enter **Module**, **Belt Number Of Teeth**, **Wheel 1 Number Of Teeth** and **Wheel 2 Number Of Teeth**. No belt or pulley objects need to exist.
-4. Check the calculated **Centre Distance** and press OK.
+For a simple centre-distance link, draw a normal or construction line and open
+**Create → Sketched Gears → Length Constraint**, directly below Timing Belt.
+Select the line and enter **Pitch**, **Belt Number Of Teeth**, **Pulley 1 Number Of
+Teeth** and **Pulley 2 Number Of Teeth**. You can use shared User Parameters such
+as `Belt_Pitch`, `Belt_T`, `SmallPulley_T` and `BigPulley_T`.
 
-The four fields accept individual values or User Parameter expressions, such as `DriveModule`, `BeltTeeth`, `SmallWheelTeeth` and `LargeWheelTeeth`. The line's native length dimension follows these expressions. Standard belt/pulley objects do not affect the line automatically. Thickness, Tooth Height and Clearance are not needed for nominal centre distance.
+The command writes the following approximate open-belt formula into a single
+ordinary aligned length dimension, reusing an existing driving aligned dimension:
 
-The calculation applies to an **open belt drive with two pulleys**, without idlers, crossed belts, stretch or pretension. A belt that is too short is rejected. The line must not be fixed/projected or have conflicting dimensions. No User Parameters or icons are created. Pulleys can be attached to the endpoints with standard constraints. Edit through **Edit SketchedGears Object**, where the line appears as **Timing Distance Line** with its four fields and calculated centre distance. You can also rerun the distance command on the same line. Existing input and calculation dimensions are reused. [Formula, prerequisites and verification status](docs/belt-implementation.md#sketched-timing-distance-line--version-014).
+```text
+Belt_Pitch / 4 * (Belt_T - (SmallPulley_T + BigPulley_T) / 2 + sqrt((Belt_T - (SmallPulley_T + BigPulley_T) / 2)^2 - 2 * ((BigPulley_T - SmallPulley_T) / PI)^2))
+```
 
-## Sketched Internal Gear
+**Length Adjustment** adds a signed length to the calculated centre distance,
+with a default of **0 mm**. For example, `-0.5 mm` brings the pulley centres
+0.5 mm closer for more slack; `+0.5 mm` moves them farther apart and increases
+the required belt path length. This adjustment is to centre distance, not to the
+belt's total length. It can reference a shared length parameter such as
+`Belt_Adjustment`; the reference remains in the normal dimension expression.
+The command does not create that User Parameter for you or calculate tension.
+Choose the adjustment for your actual belt material and fit.
 
-Since version **0.9**, **Create → Sketched Gears → Sketched Internal Gear** creates a rigid ring gear. Select a centre point in the active sketch and enter **Number Of Teeth**, **Module**, **Root Fillet Radius**, **Pressure Angle**, **Backlash** and **Back Thickness**. Defaults are 64 teeth, module 1 mm, root fillet radius 0.15 mm, pressure angle 20°, backlash 0 mm and back thickness 2 mm. **Pitch Diameter** is displayed as information.
+Pitch is a length; tooth counts are positive, unitless integers. The result is
+exact for equal pulleys and approximate for unequal pulleys. At 5 mm pitch,
+55 belt teeth and 12/35 pulley teeth it gives 76.5623 mm, about 0.011 mm above
+the exact pitch-line centre distance. Accuracy decreases for large pulley size
+differences and short centre distances. No stretch or pretension is included.
 
-This uses internal involute flanks. The timing system is described separately above. **Back Thickness** is the radial material thickness outside the tooth roots. Select the ring region between the tooth contour and outer circle when extruding. Six sketch-owned input dimensions allow later editing through Edit SketchedGears Object.
+The line must be free to change length. Fixed/projected lines and existing
+horizontal/vertical endpoint dimensions need to be released first. Lines already
+controlled by Timing Distance Line must use a separate ordinary line for this command.
+Initial inputs or adjustments that produce overlapping pulley pitch circles are rejected.
+
+No helper circles, User Parameters, object metadata or recompute callbacks are
+created. Later changes to referenced User Parameters are evaluated by Fusion's
+normal dimension system. Edit the expression through Fusion's normal dimension
+editor; rerunning Length Constraint replaces it with the newly entered inputs.
+The dialog starts with defaults when reopened. It does not guarantee a cure for unrelated Fusion update bugs.
+Local formula, dialog and API-boundary tests pass; native Fusion verification
+is pending.
+
+## Internal Gear
+
+Since version **0.9**, **Create → Sketched Gears → Internal Gear** creates a rigid ring gear. Select a centre point in the active sketch and enter **Number Of Teeth**, **Module**, **Root Fillet Radius**, **Pressure Angle**, **Backlash** and **Back Thickness**. Defaults are 64 teeth, module 1 mm, root fillet radius 0.15 mm, pressure angle 20°, backlash 0 mm and back thickness 2 mm. **Pitch Diameter** is displayed as information.
+
+This uses internal involute flanks. The timing system is described separately above. **Back Thickness** is the radial material thickness outside the tooth roots. Select the ring region between the tooth contour and outer circle when extruding. Six sketch-owned input dimensions allow later editing through Edit Object.
 
 Use the same module and pressure angle as the external gear. Nominal centre distance is `(ring pitch diameter − gear pitch diameter) / 2`. For example, module 1 mm, 64 ring teeth and 24 gear teeth give a 20 mm centre distance. The ring and gear therefore have different centre points.
 
@@ -127,7 +219,7 @@ This model requires tooth tips outside the base circle: at 20° at least **34 te
 
 ## Edit after creation
 
-Edit the sketch and open **Create → Sketched Gears → Edit SketchedGears Object**. Select an object in the **Object** list or use **Pick Object** to select its centre/start point or tagged geometry. Change the values and press OK. Internal identity and original references are preserved during editing. No gear symbols are drawn in the sketch.
+Edit the sketch and open **Create → Sketched Gears → Edit Object**. Select an object in the **Object** list or use **Pick Object** to select its centre/start point or tagged geometry. Change the values and press OK. Internal identity and original references are preserved during editing. No gear symbols are drawn in the sketch.
 
 Values are stored in standard sketch dimensions, while metadata and source expressions are saved in sketch attributes. Geometry updates through native dimensions and patterns; the contour is neither deleted nor recreated. No User Parameters are created. Model parameters remain under the sketch in Fusion's parameter dialog. Extra construction circles carry the input dimensions and must not be deleted.
 
@@ -148,6 +240,18 @@ Updating the add-in does not change existing documents. A separate tool removes 
 The tool processes old SketchedGears gears in the active sketch. It rewrites expression references, preserves existing contour lines and patterns, and removes helper User Parameters that Fusion allows it to delete. It adds two helper points with standard sketch dimensions to share root calculations. Parameters still in use that cannot be deleted are retained and reported. On failure, the command transaction is aborted. It preserves the old profile's three inputs and does not add editable Pressure Angle or Backlash.
 
 **The cleanup tool and the new expression links need testing in Fusion.** Local tests verify the expanded formulas' values, references and absence of circular dependencies, but do not replace Fusion's solver or Extrude checks.
+
+## Automatic update recovery
+
+If Fusion leaves a generated contour behind after a projected centre or parameter changes, the running add-in now checks for driving dimensions that disagree with the actual geometry. After you close the command or finish sketch editing, it requests a full recompute only if such a mismatch is found. Existing SketchedGears objects are covered too. It does not rebuild on every command when geometry is consistent.
+
+This recovery requires the add-in to be running. With it disabled, **Modify → Compute All** (`Ctrl+B` on Windows) remains the manual workaround. Local detection/event tests pass; verification of the automatic recovery inside Fusion is still pending.
+
+### Belt Extrude profile tracking
+
+While the add-in is running, it records a confirmed single belt-ring selection on a solid **New Body** Extrude. If tooth count or other belt inputs change, it reconnects the same Extrude to the current ring profile. It preserves the feature and its extrusion settings. Cuts, surfaces and multiple-profile selections are not managed this way.
+
+If an older model has already turned into a disk, edit that Extrude and select the belt ring once with the updated add-in running. Alternatively, add `tools/RepairBeltExtrude/` as a **script** in Scripts and Add-Ins; select the belt Extrude in the timeline and run it. The tool requires the full repository folder structure and leaves the document unsaved for inspection. Subsequent belt input changes are then tracked automatically. This profile-tracking correction passes local tests but still needs native Fusion verification.
 
 ## Geometry and accuracy
 
@@ -180,3 +284,15 @@ For belts, **`fusion_checks/BeltSmoke/`** creates a new unsaved document, select
 For ring gears, **`fusion_checks/InternalGearSmoke/`** provides equivalent checks of the ring profile, Extrude and all six parameters. It is prepared but has not yet been run in Fusion.
 
 The experiment's new integration test is **`fusion_checks/SketchLocalSmoke/`**. It checks all four profiles, zero new User Parameters and downstream Extrudes. It is prepared but has not been run in Fusion here. The Gear/Rack/Internal smoke scripts use explicit legacy mode for older parameter regressions. BeltSmoke and TimingSmoke test the new sketch-owned timing inputs.
+
+## Installation troubleshooting
+
+Do not copy `__pycache__` folders or `.pyc` files to Fusion. If startup reports `ValueError: bad marshal data`, close Fusion and delete `__pycache__` in the installed `SketchedGears` folder. Then copy the entire current add-in folder and restart Fusion; Python recreates its cache.
+
+On startup failure, version 0.13.1 displays an error dialog and saves the full error text to `SketchedGears-startup.log` in the operating system's temporary folder. On Windows, press **Win + R**, enter `%TEMP%\SketchedGears-startup.log` and press Enter. **Ctrl + Alt + C** opens Fusion's Text Commands panel. An import or registration error in Length Constraint is reported separately so the other commands can start.
+
+When upgrading across the rename, stop and unregister the previous installation in Scripts and Add-Ins. Then register the `SketchedGears/` subfolder as described below and restart Fusion. Older test objects must be recreated; compatibility with the previous internal document identifier is not retained.
+
+## Development
+
+New development session: read the [handoff and current project status](docs/session-handoff.md) first.

@@ -1,0 +1,9 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "script",
+  "author": "SketchedGears",
+  "description": {"": "Compare direct, coordinate-dependent, separate-sketch and staged timing-belt pattern updates in new unsaved documents."},
+  "version": "0.1.0",
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

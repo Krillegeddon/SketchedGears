@@ -1,4 +1,6 @@
-"""Sketched Rack command, registered alongside Sketched Cogwheel."""
+"""Rack command, registered alongside Cogwheel."""
+
+from .input_expressions import is_valid_expression, evaluate_expression
 
 import math
 import traceback
@@ -56,7 +58,7 @@ class Session:
         self.start.tooltip = "The selected point is where the first rising flank crosses the pitch line. The sharp root extends slightly behind this point."
         self.back.tooltip = "Distance from the line sets the backing. Position along the line chooses travel direction. Teeth face away from this point."
         self.backlash.tooltip = "Tooth thickness reduction along the pitch line for this rack, split equally between its two flanks."
-        inputs.addTextBoxCommandInput("instructions","","Sketch-local inputs · Edit via Edit SketchedGears Object\nBack Point chooses travel, backing height and the side opposite the teeth.",3,True)
+        inputs.addTextBoxCommandInput("instructions","","Sketch-local inputs · Edit via Edit Object\nBack Point chooses travel, backing height and the side opposite the teeth.",3,True)
         self.status = inputs.addTextBoxCommandInput("status","","Select the three references.",4,True)
         _connect(command.activate,Activate(self),self.handlers)
         _connect(command.preSelect,PreSelect(self),self.handlers)
@@ -102,9 +104,9 @@ class Session:
         for key,entry,unit in (("teeth",self.teeth,""),("module",self.module,"mm"),
                                ("pressure_angle",self.pressure,"deg"),
                                ("backlash",self.backlash,"mm")):
-            if not entry.isValidExpression or not units.isValidExpression(entry.expression,unit):
+            if not entry.isValidExpression or not is_valid_expression(units,entry.expression,unit):
                 raise ValueError("Enter a valid expression for "+entry.name+".")
-            values.append(units.evaluateExpression(entry.expression,unit))
+            values.append(evaluate_expression(units,entry.expression,unit))
             expressions[key] = entry.expression
         rack = build_rack_from_inputs(values,frame.back_height,name)
         return line,start,back,frame,values,expressions,rack
@@ -246,9 +248,9 @@ class Created(adsk.core.CommandCreatedEventHandler):
             sketch = adsk.fusion.Sketch.cast(app.activeEditObject)
             design = adsk.fusion.Design.cast(app.activeProduct)
             if not sketch or not design:
-                raise ValueError("Start editing a sketch before running Sketched Rack.")
+                raise ValueError("Start editing a sketch before running Rack.")
             if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
-                raise ValueError("Enable Capture Design History before running Sketched Rack.")
+                raise ValueError("Enable Capture Design History before running Rack.")
             selected = [selection.entity for selection in app.userInterface.activeSelections]
             _sessions.append(Session(args.command,sketch,design,selected))
         except Exception as error:
@@ -260,7 +262,8 @@ class Created(adsk.core.CommandCreatedEventHandler):
 def register(ui,panel):
     definition = ui.commandDefinitions.itemById(COMMAND_ID)
     if not definition:
-        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,"Sketched Rack","Create a parametric rack from a pitch line, start point and back point.")
+        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,"Rack","Create a parametric rack from a pitch line, start point and back point.")
+    definition.name = 'Rack'
     _connect(definition.commandCreated,Created(),_handlers)
     if not panel.controls.itemById(COMMAND_ID):
         panel.controls.addCommand(definition)

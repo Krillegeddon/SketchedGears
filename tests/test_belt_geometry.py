@@ -86,6 +86,31 @@ class TimingGeometryTests(unittest.TestCase):
                 self.assertAlmostEqual(value,expected.values[name],places=10)
                 env[model]=value
 
+    def test_55_to_56_and_100_keep_persisted_sector_endpoints_matched(self):
+        initial = build_belt(55, .5/math.pi, .2, .12)
+        compiler = InlineExpressions(initial.parameters, [initial.name(k) for k in BELT_INPUT_KEYS])
+        coordinates = []
+        for pair in initial.points:
+            for name in pair:
+                reference = 'd'+str(len(coordinates))
+                coordinates.append((reference, compiler.expression(name)))
+                compiler.bind(name, reference)
+        for count in (55, 56, 100, 54, 55, 8, 512):
+            env = {initial.name(k): value for k, value in zip(BELT_INPUT_KEYS,
+                   (count, .5/math.pi, .2, .12))}
+            values = []
+            for reference, expression in coordinates:
+                value = evaluate(expression, env)
+                env[reference] = value
+                values.append(value)
+            first, last = values[:2], values[-2:]
+            angle = 2*math.pi/count
+            rotated = (first[0]*math.cos(angle)-first[1]*math.sin(angle),
+                       first[0]*math.sin(angle)+first[1]*math.cos(angle))
+            self.assertLess(math.dist(rotated, last), 1e-10)
+            measured_span = math.atan(last[1]/last[0])-math.atan(first[1]/first[0])
+            self.assertEqual(round(2*math.pi/measured_span), count)
+
     def test_wheel_expressions_follow_all_own_inputs(self):
         w=build_timing_wheel(12,.01,.2,.2,.12)
         c=InlineExpressions(w.parameters,[w.name(k) for k in TIMING_WHEEL_INPUT_KEYS])

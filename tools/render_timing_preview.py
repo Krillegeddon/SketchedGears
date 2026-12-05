@@ -23,7 +23,7 @@ def render():
     svg=['<svg xmlns="http://www.w3.org/2000/svg" width="1310" height="620" viewBox="0 0 1310 620">',
          '<rect width="1310" height="620" fill="#f8fafc"/>',
          '<g font-family="sans-serif" fill="#172033"><text x="24" y="32" font-size="22">Matched timing family — mathematical preview</text>',
-         '<text x="24" y="58" font-size="14">Module 2 mm · Pitch 6.283 mm · Thickness 2 mm · Tooth height 1.2 mm · Wheels: clearance 0.1 mm</text></g>']
+         '<text x="24" y="58" font-size="14">Pitch 6.283 mm · Thickness 2 mm · Tooth height 1.2 mm · Wheels: clearance 0.1 mm</text></g>']
     for shape,z,cx,cy,scale,label in definitions:
         if shape is belt:
             r=shape.values[shape.name('outer_radius')]*scale

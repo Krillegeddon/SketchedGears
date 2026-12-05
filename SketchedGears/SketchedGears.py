@@ -9,8 +9,10 @@ import adsk.fusion
 # Keep module-import failures inside our own persistent diagnostics. Fusion can
 # otherwise show a transient error before run() has a chance to report it.
 _core_import_error = None
-_distance_command = None
+_length_command = None
+_recompute_guard = None
 try:
+    from .input_expressions import is_valid_expression, evaluate_expression
     from .fusion_backend import create_gear, next_prefix
     from .geometry import build_tooth_from_inputs, MIN_TEETH, MAX_TEETH
 
@@ -52,9 +54,9 @@ class Session:
         self.fillet = inputs.addValueInput("fillet", "Root Fillet Radius", "mm", adsk.core.ValueInput.createByString("0.15 mm"))
         self.pressure = inputs.addValueInput("pressure_angle", "Pressure Angle", "deg", adsk.core.ValueInput.createByString("20 deg"))
         self.backlash = inputs.addValueInput("backlash", "Backlash", "mm", adsk.core.ValueInput.createByString("0 mm"))
-        inputs.addTextBoxCommandInput("fixed", "", "Sketch-local inputs · Edit via Edit SketchedGears Object\nBacklash = tooth thinning for this gear.", 2, True)
+        inputs.addTextBoxCommandInput("fixed", "", "Sketch-local inputs · Edit via Edit Object\nBacklash = tooth thinning for this gear.", 2, True)
         self.status = inputs.addTextBoxCommandInput("status", "", "", 3, True)
-        self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Inputs are stored in this sketch. Edit via Edit SketchedGears Object."
+        self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Inputs are stored in this sketch. Edit via Edit Object."
         self.module.tooltip = "Metric module in mm. Pitch Diameter = Module × Number Of Teeth. Expressions may reference a shared module parameter."
         self.pitch_info.tooltip = "Calculated reference diameter. Controlled by Module and Number Of Teeth."
         self.fillet.tooltip = "Positive radius of the sampled tangent root rounding. Must fit the neighbouring segments."
@@ -79,9 +81,9 @@ class Session:
         values, expressions = [], {}
         for key, entry, unit in (("teeth", self.teeth, ""), ("module", self.module, "mm"), ("fillet", self.fillet, "mm"),
                                  ("pressure_angle", self.pressure, "deg"), ("backlash", self.backlash, "mm")):
-            if not entry.isValidExpression or not units.isValidExpression(entry.expression, unit):
+            if not entry.isValidExpression or not is_valid_expression(units,entry.expression, unit):
                 raise ValueError(f"Enter a valid expression for {entry.name}.")
-            values.append(units.evaluateExpression(entry.expression, unit))
+            values.append(evaluate_expression(units,entry.expression, unit))
             expressions[key] = entry.expression
         tooth = build_tooth_from_inputs(values, prefix=name)
         return center, values, expressions, tooth
@@ -121,8 +123,8 @@ class Validate(adsk.core.ValidateInputsEventHandler):
             s.pitch_info.text = "—"
             if s.teeth.isValidExpression and s.module.isValidExpression:
                 units = s.design.unitsManager
-                teeth = units.evaluateExpression(s.teeth.expression, "")
-                module = units.evaluateExpression(s.module.expression, "mm")
+                teeth = evaluate_expression(units,s.teeth.expression, "")
+                module = evaluate_expression(units,s.module.expression, "mm")
                 diameter = teeth * module
                 if math.isfinite(diameter) and teeth > 0 and module > 0:
                     s.pitch_info.text = f"{diameter*10:.6g} mm"
@@ -216,7 +218,7 @@ def _report_startup_error(app,stage,details,partial=False):
 
 
 def run(context):
-    global _distance_command
+    global _length_command, _recompute_guard
     app = adsk.core.Application.get()
     if _core_import_error:
         _report_startup_error(app,'Core imports',_core_import_error)
@@ -232,9 +234,18 @@ def run(context):
         if not menu:
             raise RuntimeError('Fusion could not create the Sketched Gears submenu.')
         panel = menu
+        # Remove the retired command from an earlier installation in this session.
+        retired = 'SketchedGears_TimingDistanceLine'
+        control = panel.controls.itemById(retired)
+        if control:
+            control.deleteMe()
+        old_definition = ui.commandDefinitions.itemById(retired)
+        if old_definition:
+            old_definition.deleteMe()
         definition = ui.commandDefinitions.itemById(COMMAND_ID)
         if not definition:
-            definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID, "Sketched Cogwheel", "Create a parametric metric cogwheel around a sketch point.")
+            definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID, "Cogwheel", "Create a parametric metric cogwheel around a sketch point.")
+        definition.name = "Cogwheel"
         _connect(definition.commandCreated, CommandCreated(), _handlers)
         if not panel.controls.itemById(COMMAND_ID):
             panel.controls.addCommand(definition)
@@ -247,32 +258,40 @@ def run(context):
         _report_startup_error(app,'Command registration',traceback.format_exc())
         return
     try:
-        # Load the new command last. A missing/copied-outdated module must not
-        # prevent all of the already-working commands from starting.
-        from . import distance_command
-        _distance_command = distance_command
-        _distance_command.register(ui,panel)
+        from . import length_command
+        _length_command = length_command
+        _length_command.register(ui,panel)
     except Exception:
         details = traceback.format_exc()
-        if _distance_command:
+        if _length_command:
             try:
-                _distance_command.unregister(ui,panel)
+                _length_command.unregister(ui,panel)
             except Exception:
                 pass
-        _distance_command = None
-        _report_startup_error(app,'Timing Distance Line import/registration',details,partial=True)
+        _length_command = None
+        _report_startup_error(app,'Length Constraint import/registration',details,partial=True)
+    try:
+        from . import recompute_guard
+        _recompute_guard = recompute_guard
+        _recompute_guard.register(app)
+    except Exception:
+        _report_startup_error(app,'Automatic recompute recovery',traceback.format_exc())
+
 
 
 def stop(context):
-    global _distance_command
+    global _length_command, _recompute_guard
+    if _recompute_guard is not None:
+        _recompute_guard.unregister()
+        _recompute_guard = None
     if _core_import_error:
         return
     ui = adsk.core.Application.get().userInterface
     panel = ui.allToolbarPanels.itemById(PANEL_ID)
     panel = panel.controls.itemById(MENU_ID) if panel else None
-    if _distance_command:
-        _distance_command.unregister(ui,panel)
-        _distance_command = None
+    if _length_command:
+        _length_command.unregister(ui,panel)
+        _length_command = None
     sketch_editor.unregister(ui,panel)
     internal_command.unregister(ui,panel)
     timing_command.unregister(ui,panel)

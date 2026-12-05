@@ -192,3 +192,20 @@ class DistanceBackendTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'horizontal/vertical'):
             self.backend.create_distance_line(self.design,self.layout,self.line,self.values,self.expressions)
         self.assertEqual(len(self.layout.circles),0)
+
+    def test_missing_saved_dimensions_identify_the_failed_reference(self):
+        self.backend.create_distance_line(self.design,self.layout,self.line,self.values,self.expressions)
+        metadata=self.backend.line_definition(self.layout,self.line)
+        cases=[(metadata['dimensionToken'],'line length dimension'),
+               (metadata['inputRecords']['module']['dimensionToken'],'Pitch input dimension'),
+               (metadata['helperDimensions'][0],'calculation dimension 1')]
+        for token,label in cases:
+            with self.subTest(reference=label):
+                original=self.design.entities.pop(token)
+                before=len(self.layout.circles)
+                try:
+                    with self.assertRaisesRegex(ValueError,label):
+                        self.backend.create_distance_line(self.design,self.layout,self.line,self.values,self.expressions)
+                    self.assertEqual(len(self.layout.circles),before)
+                finally:
+                    self.design.entities[token]=original

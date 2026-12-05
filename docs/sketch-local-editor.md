@@ -1,11 +1,13 @@
 # Sketch-local editor — version 0.12.1
 
-Object values are stored in the sketch and changed through **Create → Edit SketchedGears Object**. As of 0.12.1, all canvas gear symbols and their click handling have been removed. There are no global selection, document or command events that redraw graphics or automatically open the editor.
+The timing UI now accepts **Pitch** directly (default **5 mm**) for belts and pulleys. The editor displays pitch for existing timing objects as well. The internal geometry and stored module values described below remain module-based: `module = pitch / PI`. User expressions are converted at the UI boundary and remain linked. Standard gear/rack/internal-gear Module fields are unchanged.
+
+Object values are stored in the sketch and changed through **Create → Sketched Gears → Edit Object**. As of 0.12.1, all canvas gear symbols and their click handling have been removed. There are no global selection, document or command events that redraw graphics or automatically open the editor.
 
 ## Usage
 
-1. Edit the sketch and open **Create → Edit SketchedGears Object**.
-2. Select an object in the **Object** list. The list supports Cogwheel, Rack, Internal Gear, Timing Belt, Timing Pulley and Timing Distance Line.
+1. Edit the sketch and open **Create → Sketched Gears → Edit Object**.
+2. Select an object in the **Object** list. The list supports Cogwheel, Rack, Internal Gear, Timing Belt and Timing Pulley.
 3. Alternatively, click **Pick Object** and select its centre/start point or tagged SketchedGears geometry. A preselection before the menu command can also select the correct object.
 4. Change the inputs and press OK. The same contour lines and native pattern are preserved.
 5. Cancel makes no changes. Switching objects displays the new object's saved values; hidden fields are not part of the selected object's update.
@@ -34,7 +36,7 @@ Timing Belt has four independent inputs: teeth/module/thickness/tooth_height. Ti
 
 ## Verification
 
-Local tests cover storage, units, expressions, validation, failed batches, persistent references, preselection and switching objects in the dialog. A registration test checks that only the menu command is added, without global events or the Custom Graphics API.
+Local tests cover storage, units, expressions, validation, failed batches, persistent references, preselection and switching objects in the dialog. An editor registration test checks that only the menu command is added, without global editor events or the Custom Graphics API. Separately, the add-in now registers command/document events for native-solve recovery; these never draw graphics or open the editor.
 
 Executable Fusion scripts are in `fusion_checks/SketchLocalSmoke/` and `fusion_checks/TimingSmoke/`. The native solver, Extrude, saving/reopening and UI still need verification in Fusion. Test procedure:
 
@@ -44,6 +46,5 @@ Executable Fusion scripts are in `fusion_checks/SketchLocalSmoke/` and `fusion_c
 4. Save and reopen the document; check the same menu workflow.
 5. Check that no gear symbol appears and ordinary sketch clicks do not open the editor.
 
-Timing Distance Line is edited through four independent inputs: module, belt_teeth, wheel_one_teeth and wheel_two_teeth. Calculated Centre Distance is displayed. The same native input dimensions and length expressions are preserved; no helper circle or line is recreated.
 
 Since 0.14.4, internal object prefixes are created automatically. The Name field has been removed from all Create dialogs. The Object list and Pick Object still work; no user-chosen name is needed.

@@ -1,4 +1,6 @@
 """Native radial sketch backend for timing belts, timing pulleys and internal gears."""
+from .sketch_compute import batched_sketch_compute
+
 import json
 
 import adsk.core
@@ -8,6 +10,7 @@ from .fusion_backend import prepare_inputs,ATTRIBUTE_GROUP
 from .naming import validate_gear_name
 
 
+@batched_sketch_compute
 def create_ring(design,sketch,center,values,expressions,name,*,builder,input_keys,kind,profile,local_inputs=True,outer_circle=True):
     if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
         raise ValueError('Enable Capture Design History before creating an annular sketch.')

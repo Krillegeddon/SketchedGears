@@ -8,7 +8,7 @@
 - `SketchedGears/naming.py`: automatic unused internal prefixes and backend prefix validation. Since 0.14.4, user dialogs have no Name field; prefixes are used only for identity, native dimensions and metadata.
 - `SketchedGears/rack_geometry.py`: rack profile, direction from three references and purely mathematical validation.
 - `SketchedGears/rack_backend.py`: pitch-line attachment, lines with directed coordinate dimensions, measured backing height and RectangularPatternConstraint.
-- `SketchedGears/rack_command.py`: separate Sketched Rack dialog and command lifecycle in the same add-in. The existing command is now called Sketched Cogwheel but retains its internal command ID.
+- `SketchedGears/rack_command.py`: separate Rack dialog and command lifecycle in the same add-in. The existing command is now called Cogwheel but retains its internal command ID.
 - `tests/test_geometry.py`: local analytical and contour tests.
 - `fusion_checks/SketchedGearsSmoke/`: integration test to run in Fusion, not a simulated API test.
 - `fusion_checks/RackSmoke/`: separate native rack/Extrude test with horizontal, vertical and rotated references.
@@ -78,7 +78,7 @@ New gears use schema 4, where `inputs` contains the five parameter names includi
 
 The native CircularPatternConstraint receives an expression for quantity and 360° for the total angle. Only normal geometry is included in the pattern. The pitch circle and sector lines are construction geometry.
 
-Metadata is stored using Attributes on the sketch and relevant entities. No Preview Custom Features are used. A command transaction is aborted through `executeFailed` if creation fails. `isComputeDeferred` is not used, to avoid the documented risk to dependent features.
+Metadata is stored using Attributes on the sketch and relevant entities. No Preview Custom Features are used. A command transaction is aborted through `executeFailed` if creation fails. All six creation commands, generic object editing and legacy parameter cleanup now batch their mutations with `isComputeDeferred`, including input dimensions. `sketch_compute.py` temporarily rolls the timeline back to immediately after the sketch if downstream features are active, then restores computation before restoring the timeline, including on failure. The shared `batched_sketch_compute` wrapper covers Cogwheel, Rack, the ring backend (Internal Gear, Timing Belt and Timing Pulley), Distance Line creation/reuse, editing and cleanup. Nested batches retain the outer batch's ownership. This follows Autodesk's [documented procedure](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/fusion_Sketch_isComputeDeferred.htm). Local tests verify restoration order; native performance and downstream Extrude behaviour still need verification in Fusion.
 
 Changes through Change Parameters go directly through Fusion's solver. The add-in does not monitor such changes. The user must therefore keep tooth count, radius, pressure angle and backlash within valid limits after creation as well.
 
@@ -110,3 +110,24 @@ If Fusion loses the Extrude profile when tooth count changes, this must be resol
 - [Autodesk: CommandEventArgs.executeFailed](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/core_CommandEventArgs.htm)
 
 Sources were checked during implementation on 2026-11-28. API documentation may change; also see the earlier API research.
+
+
+### Incremental projected-centre recovery
+
+The user confirmed that Compute All repairs a misplaced timing pulley after its projected centre moves. Existing smoke tests that call `computeAll` before inspecting geometry do not cover this incremental-update failure.
+
+`recompute_guard.py` listens for completed commands and document activation, then queues one custom event. When no tool or sketch edit is active, it inspects driving point-to-point dimensions in sketches carrying our metadata. It calls Design.computeAll only if geometry differs from a driving dimension, and verifies the result. It coalesces notifications, prevents reentry, suppresses repeated unsuccessful rebuilds of the same state and removes all handlers when the add-in stops. It works with existing objects and retains their geometry, expressions and identity. The API has no documented writable sketch dirty flag; this is automatic recovery using the same rebuild that the user verified manually. The add-in must be running for recovery.
+
+`fusion_checks/ProjectedCenterSmoke/` compares Distance Line creation before/after two projected-centre pulleys with downstream Extrudes, then changes a shared belt tooth parameter. It records master-contour offsets before recovery, invokes the production guard, and checks the result before any unconditional Compute All. The script creates two new unsaved documents, writes `SketchedGears-projected-centres.json` to the operating system temp folder and leaves existing documents alone. Local tests pass; native execution is pending.
+
+
+### Belt profile tracking under a shared parameter change
+
+`fusion_checks/BeltProfileSmoke/` checks the same belt Extrude while a shared tooth parameter changes 60 -> 100 -> 60, without invoking the custom editor. It records sketch ring areas/loop counts, selected Extrude profile loops and volume before and after Compute All. This distinguishes a missing/stale inner sketch contour from an Extrude selection or downstream solve failure. The add-in preserves the 20 master segments, but changing circular-pattern quantity changes the full contour's entity count. Preserving master entities alone is not proof of profile-reference stability. Native execution and a confirmed fix remain pending; the linear-dimension recompute guard does not validate Extrude selections.
+
+
+### Preserving a belt Extrude's ring intent
+
+`belt_profiles.py` tracks a confirmed single ring selection on solid New Body belt extrusions. It identifies the tagged outer circle and master tooth, records the current belt inputs, and reassigns the same feature to the current ring profile after those inputs change. Timeline position is restored on failure. The completed-command recovery controller integrates this even when all point dimensions are consistent. Geometry and the original Extrude are retained; unsupported/multiple-profile selections and manual selection changes are respected.
+
+Already broken, unbound disks need one explicit ring reselection or `tools/RepairBeltExtrude/`; their original intent cannot be recovered safely from a disk selection alone. No automatic blanket disk-to-ring conversion is performed. BeltProfileSmoke now checks incremental, full-recompute and production-guard stages separately. The source F3D confirms a correct ring contour alongside a disk solid after Ctrl+B. The implementation and local tests are complete; the native profile setter and restored solid still need verification in Fusion.

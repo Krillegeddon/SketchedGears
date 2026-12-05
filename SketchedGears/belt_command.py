@@ -1,4 +1,7 @@
-"""Sketch > Create > Sketched Timing Belt command and dialog."""
+"""Sketch > Create > Timing Belt command and dialog."""
+
+from .timing_pitch import timing_input, pitch_expression
+from .input_expressions import is_valid_expression, evaluate_expression
 
 import traceback
 import math
@@ -36,16 +39,16 @@ class Session:
         self.center.addSelectionFilter("SketchPoints")
         self.center.setSelectionLimits(1, 1)
         self.teeth = inputs.addValueInput("teeth", "Number Of Teeth", "", adsk.core.ValueInput.createByString("64"))
-        self.module = inputs.addValueInput("module", "Module", "mm", adsk.core.ValueInput.createByString("5 mm / PI"))
+        self.module = inputs.addValueInput("module", "Pitch", "mm", adsk.core.ValueInput.createByString("5 mm"))
         self.pitch_info = inputs.addTextBoxCommandInput("pitchInfo", "Pitch Diameter", "—", 1, True)
         self.thickness = inputs.addValueInput("thickness", "Thickness", "mm", adsk.core.ValueInput.createByString("2 mm"))
         self.tooth_height = inputs.addValueInput("tooth_height", "Tooth Height", "mm", adsk.core.ValueInput.createByString("1.2 mm"))
         self.thickness.tooltip = "Backing material thickness, excluding teeth. Pitch line is assumed at its midline."
         self.tooth_height.tooltip = "Radial tooth height below the backing inner surface. Must leave a positive trapezoidal tip width."
-        inputs.addTextBoxCommandInput("fixed", "Tooth Profile", "Trapezoidal · 40° included angle\nCustom profile family; use Sketched Timing Pulley.", 2, True)
+        inputs.addTextBoxCommandInput("fixed", "Tooth Profile", "Trapezoidal · 40° included angle\nCustom profile family; use Timing Pulley.", 2, True)
         self.status = inputs.addTextBoxCommandInput("status", "", "", 3, True)
         self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Sets belt pitch length, not the mating wheel size."
-        self.module.tooltip = "Pitch = PI × Module. The default 5 mm / PI gives a 5 mm pitch."
+        self.module.tooltip = "Distance between teeth along the pitch line. Match the pulley pitch; default 5 mm."
         self.pitch_info.tooltip = "Diameter at the backing midline in the circular print layout."
         _connect(command.activate, Activate(self), self.handlers)
         _connect(command.preSelect, PreSelect(self), self.handlers)
@@ -66,10 +69,11 @@ class Session:
         values, expressions = [], {}
         for key, entry, unit in (("teeth", self.teeth, ""), ("module", self.module, "mm"),
                                  ("thickness", self.thickness, "mm"), ("tooth_height", self.tooth_height, "mm")):
-            if not entry.isValidExpression or not units.isValidExpression(entry.expression, unit):
+            if not entry.isValidExpression or not is_valid_expression(units,entry.expression, unit):
                 raise ValueError(f"Enter a valid expression for {entry.name}.")
-            values.append(units.evaluateExpression(entry.expression, unit))
-            expressions[key] = entry.expression
+            value, expression = timing_input(key, evaluate_expression(units,entry.expression, unit), entry.expression)
+            values.append(value)
+            expressions[key] = expression
         tooth = build_belt_from_inputs(values, prefix=name)
         return center, values, expressions, tooth
 
@@ -108,8 +112,8 @@ class Validate(adsk.core.ValidateInputsEventHandler):
             s.pitch_info.text = "—"
             if s.teeth.isValidExpression and s.module.isValidExpression:
                 units = s.design.unitsManager
-                teeth = units.evaluateExpression(s.teeth.expression, "")
-                module = units.evaluateExpression(s.module.expression, "mm")
+                teeth = evaluate_expression(units,s.teeth.expression, "")
+                module = evaluate_expression(units,s.module.expression, "mm") / math.pi
                 diameter = teeth * module
                 if math.isfinite(diameter) and teeth > 0 and module > 0:
                     s.pitch_info.text = f"{diameter*10:.6g} mm"
@@ -163,9 +167,9 @@ class CommandCreated(adsk.core.CommandCreatedEventHandler):
             sketch = adsk.fusion.Sketch.cast(app.activeEditObject)
             design = adsk.fusion.Design.cast(app.activeProduct)
             if not sketch or not design:
-                raise ValueError("Start editing a sketch before running Sketched Timing Belt.")
+                raise ValueError("Start editing a sketch before running Timing Belt.")
             if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:
-                raise ValueError("Enable Capture Design History before running Sketched Timing Belt.")
+                raise ValueError("Enable Capture Design History before running Timing Belt.")
             selected = None
             selections = app.userInterface.activeSelections
             if selections.count == 1:
@@ -183,7 +187,8 @@ class CommandCreated(adsk.core.CommandCreatedEventHandler):
 def register(ui,panel):
     definition = ui.commandDefinitions.itemById(COMMAND_ID)
     if not definition:
-        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,"Sketched Timing Belt","Create a custom trapezoidal timing belt definition and circular print layout.")
+        definition = ui.commandDefinitions.addButtonDefinition(COMMAND_ID,"Timing Belt","Create a custom trapezoidal timing belt definition and circular print layout.")
+    definition.name = 'Timing Belt'
     _connect(definition.commandCreated,CommandCreated(),_handlers)
     if not panel.controls.itemById(COMMAND_ID):
         panel.controls.addCommand(definition)

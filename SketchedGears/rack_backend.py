@@ -1,5 +1,7 @@
 """Native persistent rack, tied to a selected pitch line and two sketch points."""
 
+from .sketch_compute import batched_sketch_compute
+
 import json
 import math
 from contextlib import contextmanager
@@ -18,9 +20,9 @@ def _operation(label):
     try:
         yield
     except Exception as error:
-        if str(error).startswith("Sketched Rack — "):
+        if str(error).startswith("Rack — "):
             raise
-        raise RuntimeError(f"Sketched Rack — {label}: {error}") from error
+        raise RuntimeError(f"Rack — {label}: {error}") from error
 
 
 def read_references(sketch,pitch_line,start,back):
@@ -71,6 +73,7 @@ def _perpendicular(constraints,line,reference):
     constraints.addPerpendicular(line,reference)
 
 
+@batched_sketch_compute
 def create_rack(design,sketch,pitch_line,start,back,values,expressions,name,*,local_inputs=True):
     """Run in an execute transaction; no source line's construction flag changes."""
     if design.designType != adsk.fusion.DesignTypes.ParametricDesignType:

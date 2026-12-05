@@ -60,7 +60,7 @@ def build_rack(teeth, module, back_height, prefix="Rack01", *,
     if not all(math.isfinite(v) for v in (teeth,module,back_height,pressure_angle,backlash)):
         raise ValueError("All rack inputs must be finite numbers.")
     if int(teeth) != teeth or not MIN_RACK_TEETH <= teeth <= MAX_RACK_TEETH:
-        raise ValueError(f"Number Of Teeth must be an integer from {MIN_RACK_TEETH} to {MAX_RACK_TEETH}.")
+        raise ValueError(f"Number Of Teeth must be an integer from {MIN_RACK_TEETH} to {MAX_RACK_TEETH}; evaluated value: {teeth!r}.")
     if module <= 0:
         raise ValueError("Module must be greater than zero.")
     if not 0 < pressure_angle < math.pi/4:

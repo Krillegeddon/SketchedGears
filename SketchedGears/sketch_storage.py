@@ -1,4 +1,7 @@
 """Persistent sketch-owned inputs and edit operations; never creates User Parameters."""
+from .sketch_compute import batched_sketch_compute
+from .input_expressions import is_valid_expression, evaluate_expression
+
 import json
 import math
 
@@ -123,8 +126,8 @@ def read_inputs(design,sketch,metadata):
         values[key] = value
         source = record['expression']
         units = design.unitsManager
-        if (not units.isValidExpression(source,record['unit']) or
-            not math.isclose(units.evaluateExpression(source,record['unit']),value,rel_tol=1e-8,abs_tol=1e-10)):
+        if (not is_valid_expression(units,source,record['unit']) or
+            not math.isclose(evaluate_expression(units,source,record['unit']),value,rel_tol=1e-8,abs_tol=1e-10)):
             source = literal(value,record['unit'])
         expressions[key] = source
     return values,expressions
@@ -154,6 +157,7 @@ def build_edited_shape(design,sketch,metadata,values):
     return builder([values[k] for k in keys],prefix)
 
 
+@batched_sketch_compute
 def edit_object(design,sketch,prefix,expressions):
     """Only inside an execute transaction. Cancel/validation makes no mutations."""
     metadata = load_object(sketch,prefix)
@@ -161,9 +165,9 @@ def edit_object(design,sketch,prefix,expressions):
     for key,record in metadata['inputRecords'].items():
         expression = expressions[key]
         unit = record['unit']
-        if not design.unitsManager.isValidExpression(expression,unit):
+        if not is_valid_expression(design.unitsManager,expression,unit):
             raise ValueError('Enter a valid expression for '+key+'.')
-        values[key] = design.unitsManager.evaluateExpression(expression,unit)
+        values[key] = evaluate_expression(design.unitsManager,expression,unit)
         source = design.unitsManager.standardizeExpression(expression,unit) if unit else expression
         if not source:
             raise ValueError('Could not standardize input expression: '+key)

@@ -45,6 +45,7 @@ class Parameter:
 class FakeDesign:
     def __init__(self):
         self.entities = {}
+        self.timeline = SimpleNamespace(markerPosition=1)
         self.accept_changes = True
         self.unitsManager = SimpleNamespace(standardizeExpression=lambda e,u:e,
             isValidExpression=lambda e,u:True,evaluateExpression=lambda e,u:calculate(e,{}))
@@ -79,6 +80,8 @@ class FakeDesign:
 
 class FakeSketch:
     def __init__(self,design):
+        self.isComputeDeferred = False
+        self.timelineObject = SimpleNamespace(index=0)
         self.attributes = Attributes()
         self.entityToken = 'sketch'+str(len(design.entities))
         self.name = self.entityToken

@@ -21,7 +21,7 @@ def _validate(teeth,module,thickness,tooth_height,prefix):
     if not all(math.isfinite(v) for v in (teeth,module,thickness,tooth_height)):
         raise ValueError('All timing inputs must be finite numbers.')
     if int(teeth) != teeth or not MIN_TEETH <= teeth <= MAX_TEETH:
-        raise ValueError(f'Number Of Teeth must be an integer from {MIN_TEETH} to {MAX_TEETH}.')
+        raise ValueError(f'Number Of Teeth must be an integer from {MIN_TEETH} to {MAX_TEETH}; evaluated value: {teeth!r}.')
     if min(module,thickness,tooth_height) <= 0:
         raise ValueError('Module, Thickness and Tooth Height must be greater than zero.')
     if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*',prefix):

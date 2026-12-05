@@ -1,0 +1,8 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "author": "SketchedGears",
+  "description": {"": "Read-only diagnosis of automatic update scheduling and belt profile bindings."},
+  "version": "1.0.0",
+  "supportedOS": "windows|mac"
+}

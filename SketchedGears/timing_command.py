@@ -1,4 +1,7 @@
-"""Sketched Timing Pulley: centre + independent timing profile inputs."""
+"""Timing Pulley: centre + independent timing profile inputs."""
+from .timing_pitch import timing_input, pitch_expression
+from .input_expressions import is_valid_expression, evaluate_expression
+
 import traceback
 import adsk.core
 import adsk.fusion
@@ -31,14 +34,14 @@ class Session:
         self.entries = {}
         for key,label,unit,default in (
                 ('teeth','Number Of Teeth','','12'),
-                ('module','Module','mm','5 mm / PI'),
+                ('module','Pitch','mm','5 mm'),
                 ('thickness','Belt Thickness','mm','2 mm'),
                 ('tooth_height','Tooth Height','mm','1.2 mm'),
                 ('clearance','Clearance','mm','0.1 mm')):
             self.entries[key] = inputs.addValueInput(key,label,unit,adsk.core.ValueInput.createByString(default))
         self.entries['thickness'].tooltip = 'Backing thickness, excluding teeth. Match the belt: half this value offsets the wheel lands below the pitch circle.'
         self.entries['clearance'].tooltip = 'Radial clearance plus per-side groove widening on the pitch line.'
-        inputs.addTextBoxCommandInput('profile','','Trapezoidal · Independent inputs.\nMatch Module, Belt Thickness and Tooth Height to your belt. User Parameter expressions are supported.',3,True)
+        inputs.addTextBoxCommandInput('profile','','Trapezoidal · Independent inputs.\nMatch Pitch, Belt Thickness and Tooth Height to your belt. User Parameter expressions are supported.',3,True)
         self.status = inputs.addTextBoxCommandInput('status','','',4,True)
         connect(command.activate,Activate(self),self.handlers)
         connect(command.preSelect,PreSelect(self),self.handlers)
@@ -58,10 +61,11 @@ class Session:
         for key in TIMING_WHEEL_INPUT_KEYS:
             entry = self.entries[key]
             unit = '' if key == 'teeth' else 'mm'
-            if not entry.isValidExpression or not self.design.unitsManager.isValidExpression(entry.expression,unit):
+            if not entry.isValidExpression or not is_valid_expression(self.design.unitsManager,entry.expression,unit):
                 raise ValueError('Enter a valid expression for '+entry.name+'.')
-            values.append(self.design.unitsManager.evaluateExpression(entry.expression,unit))
-            expressions[key] = entry.expression
+            value, expression = timing_input(key, evaluate_expression(self.design.unitsManager,entry.expression,unit), entry.expression)
+            values.append(value)
+            expressions[key] = expression
         shape = build_timing_wheel_from_inputs(values,prefix=name)
         return center,values,expressions,shape
 
@@ -143,7 +147,8 @@ class Created(adsk.core.CommandCreatedEventHandler):
 def register(ui,panel):
     definition=ui.commandDefinitions.itemById(COMMAND_ID)
     if not definition:
-        definition=ui.commandDefinitions.addButtonDefinition(COMMAND_ID,'Sketched Timing Pulley','Create a standalone timing pulley from module and trapezoidal profile dimensions.')
+        definition=ui.commandDefinitions.addButtonDefinition(COMMAND_ID,'Timing Pulley','Create a standalone timing pulley from pitch and trapezoidal profile dimensions.')
+    definition.name = 'Timing Pulley'
     connect(definition.commandCreated,Created(),_handlers)
     if not panel.controls.itemById(COMMAND_ID):panel.controls.addCommand(definition)
 

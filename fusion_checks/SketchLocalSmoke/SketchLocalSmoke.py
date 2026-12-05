@@ -54,6 +54,8 @@ def run(context):
                 creator(design,sketch,line,center,back,initial,{},prefix)
             else:
                 creator(design,sketch,center,initial,{},prefix)
+            if sketch.isComputeDeferred:
+                raise AssertionError('Creation left sketch computation deferred: '+kind)
             design.computeAll()
             if design.userParameters.count != 0:
                 raise AssertionError('An experimental creator added a User Parameter.')
@@ -74,7 +76,10 @@ def run(context):
             for values in (initial,changed,initial):
                 expressions = {key:f'{value:.17g} '+('rad' if key == 'pressure_angle' else '' if key == 'teeth' else 'cm')
                                for key,value in zip(keys,values)}
+                marker = design.timeline.markerPosition
                 edit_object(design,sketch,prefix,expressions)
+                if sketch.isComputeDeferred or design.timeline.markerPosition != marker:
+                    raise AssertionError('Edit did not restore compute/timeline: '+kind)
                 design.computeAll()
                 if extrude.healthState != adsk.fusion.FeatureHealthStates.HealthyFeatureHealthState:
                     raise AssertionError(kind+': '+extrude.errorOrWarningMessage)
