@@ -65,7 +65,10 @@ def _has_master(profile, prefix):
 
 def _fingerprint(design, sketch, metadata):
     result = []
-    for key in ('teeth', 'module', 'thickness', 'tooth_height'):
+    keys = ('teeth', 'module', 'thickness', 'tooth_height')
+    if 'flank_angle' in metadata['inputRecords']:
+        keys += ('flank_angle',)
+    for key in keys:
         record = metadata['inputRecords'][key]
         dimensions = design.findEntityByToken(record['dimensionToken']) or ()
         dimension = next((d for d in dimensions if d.isValid and

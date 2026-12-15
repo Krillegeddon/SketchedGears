@@ -116,7 +116,8 @@ class BatchedOperationTests(unittest.TestCase):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1] / 'SketchedGears'
         expected = {'fusion_backend.py': {'create_gear', 'compact_sketch_parameters'},
-                    'ring_backend.py': {'create_ring'}, 'rack_backend.py': {'create_rack'},
+                    'ring_backend.py': {'create_ring'}, 'belt_backend.py': {'create_belt'},
+                    'rack_backend.py': {'create_rack'},
                     'distance_backend.py': {'create_distance_line'},
                     'sketch_storage.py': {'edit_object'}}
         for file, names in expected.items():

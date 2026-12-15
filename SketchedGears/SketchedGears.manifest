@@ -3,8 +3,10 @@
   "type": "addin",
   "id": "",
   "author": "SketchedGears",
-  "description": {"": "Experimental sketch-local cogwheels, internal gears, racks and matched timing belts/cogwheels with a sketch-local edit dialog."},
-  "version": "0.14.4",
+  "description": {
+    "": "Experimental sketch-local cogwheels, internal gears, racks and matched timing belts/cogwheels with a sketch-local edit dialog."
+  },
+  "version": "0.15.0",
   "runOnStartup": false,
   "supportedOS": "windows|mac",
   "editEnabled": true

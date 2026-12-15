@@ -36,7 +36,7 @@ def run(context):
         changed_round = (80,.15,.006,math.radians(25),.005,.3)
         cases = [('spur-gear',create_gear,initial_round[:5],changed_round[:5]),
                  ('rack',create_rack,(10,.1,math.radians(20),0),(15,.15,math.radians(25),.005)),
-                 ('timing-belt',create_belt,(64,.2,.2,.12),(96,.15,.15,.09)),
+                 ('timing-belt',create_belt,(64,.2,.2,.12,math.radians(20)),(96,.15,.15,.09,math.radians(25))),
                  ('internal-gear',create_internal_gear,initial_round,changed_round)]
         for i,(kind,creator,initial,changed) in enumerate(cases):
             sketch = component.sketches.add(component.xYConstructionPlane)
@@ -74,7 +74,7 @@ def run(context):
             ext_input.setOneSideExtent(extent,adsk.fusion.ExtentDirections.PositiveExtentDirection)
             extrude = component.features.extrudeFeatures.add(ext_input)
             for values in (initial,changed,initial):
-                expressions = {key:f'{value:.17g} '+('rad' if key == 'pressure_angle' else '' if key == 'teeth' else 'cm')
+                expressions = {key:f'{value:.17g} '+('rad' if key in ('pressure_angle','flank_angle') else '' if key == 'teeth' else 'cm')
                                for key,value in zip(keys,values)}
                 marker = design.timeline.markerPosition
                 edit_object(design,sketch,prefix,expressions)

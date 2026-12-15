@@ -20,6 +20,7 @@ _FIELDS = {'teeth':('Number Of Teeth',''),'module':('Module','mm'),
            'fillet':('Root Fillet Radius','mm'),'pressure_angle':('Pressure Angle','deg'),
            'backlash':('Backlash','mm'),'back_thickness':('Back Thickness','mm'),
            'thickness':('Thickness','mm'),'tooth_height':('Tooth Height','mm'),
+           'flank_angle':('Flank Angle','deg'),
            'clearance':('Clearance','mm'),
            'belt_teeth':('Belt Number Of Teeth',''),
            'wheel_one_teeth':('Wheel 1 Number Of Teeth',''),
@@ -194,7 +195,9 @@ class Session:
             if metadata['kind'] == 'timing-cogwheel':
                 text += '\nTrapezoidal · Independent timing profile inputs'
             elif metadata['kind'] == 'timing-belt':
-                text += '\nTrapezoidal · Backing midline pitch'
+                text += ('\nTwo arcs / two straight flanks · Backing midline pitch'
+                         if 'flank_angle' in metadata['inputRecords'] else
+                         '\nTrapezoidal · Backing midline pitch')
             self.status.text = text
             return True
         except ValueError as error:

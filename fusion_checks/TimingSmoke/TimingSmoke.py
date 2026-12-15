@@ -28,7 +28,8 @@ def run(context):
         from SketchedGears.belt_backend import create_belt
         from SketchedGears.timing_backend import create_timing_wheel
         from SketchedGears.sketch_storage import load_object,read_inputs,edit_object
-        from SketchedGears.belt_geometry import BELT_INPUT_KEYS,TIMING_WHEEL_INPUT_KEYS
+        from SketchedGears.belt_geometry import TIMING_WHEEL_INPUT_KEYS
+        from SketchedGears.belt_arc_geometry import ARC_BELT_INPUT_KEYS as BELT_INPUT_KEYS
         from fusion_checks.BeltSmoke.BeltSmoke import expected_area
         app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
         design=adsk.fusion.Design.cast(app.activeProduct)
@@ -43,7 +44,7 @@ def run(context):
             return comp.features.extrudeFeatures.add(inp)
         belt=comp.sketches.add(comp.xYConstructionPlane);belt.name='Timing Belt Definition'
         center=belt.sketchPoints.add(adsk.core.Point3D.create(0,0,0));center.isFixed=True
-        initial=(64,.2,.2,.12)
+        initial=(64,.2,.2,.12,math.radians(20))
         create_belt(design,belt,center,initial,{},'TimingBelt')
         design.computeAll();belt_ext=extrude(belt,2)
         metadata=load_object(belt,'TimingBelt');wheels=[]
@@ -54,13 +55,13 @@ def run(context):
             create_timing_wheel(design,sketch,point,(z,.01,.2,.2,.12),{},prefix)
             design.computeAll();feature=extrude(sketch,1)
             wheels.append((sketch,prefix,z,.01,feature))
-        for values in (initial,(96,.15,.15,.09)):
+        for values in (initial,(96,.15,.15,.09,math.radians(25))):
             edit_object(design,belt,'TimingBelt',{
-                k:str(v) if k=='teeth' else f'{v} cm' for k,v in zip(BELT_INPUT_KEYS,values)})
+                k:str(v) if k=='teeth' else f'{v} {"rad" if k=="flank_angle" else "cm"}' for k,v in zip(BELT_INPUT_KEYS,values)})
             design.computeAll()
             if not math.isclose(belt_ext.bodies.item(0).volume,.3*expected_area(values),rel_tol=1e-5):
                 raise AssertionError('Wrong linked belt Extrude volume.')
-            _,m,t,h=values
+            _,m,t,h,_=values
             for sketch,prefix,z,c,feature in wheels:
                 own_values=(z,c,m,t,h)
                 edit_object(design,sketch,prefix,{k:str(v) if k=='teeth' else f'{v} cm' for k,v in zip(TIMING_WHEEL_INPUT_KEYS,own_values)})

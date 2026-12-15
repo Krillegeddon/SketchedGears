@@ -139,6 +139,11 @@ def build_edited_shape(design,sketch,metadata,values):
     from .belt_geometry import build_belt_from_inputs,BELT_INPUT_KEYS,build_timing_wheel_from_inputs,TIMING_WHEEL_INPUT_KEYS
     from .internal_geometry import build_internal_gear_from_inputs,INTERNAL_INPUT_KEYS
     prefix,kind = metadata['prefix'],metadata['kind']
+    if kind == 'timing-belt':
+        from .belt_arc_geometry import build_arc_belt_from_inputs, ARC_BELT_INPUT_KEYS, ARC_BELT_PROFILE
+        if metadata.get('profile') == ARC_BELT_PROFILE:
+            resolve(design,sketch,metadata['anchorToken'])
+            return build_arc_belt_from_inputs([values[k] for k in ARC_BELT_INPUT_KEYS],prefix)
     if kind == 'timing-distance-line':
         from .distance_geometry import distance_input_shape,DISTANCE_INPUT_KEYS
         resolve(design,sketch,metadata['lineToken'])

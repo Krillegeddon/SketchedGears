@@ -1,0 +1,1 @@
+Gear_PAngle - acos(SmallGear_T * Gear_Module * cos(Gear_PAngle) / (SmallGear_T * Gear_Module + Gear_Module + Gear_Module)) + (tan(acos(SmallGear_T * Gear_Module * cos(Gear_PAngle) / (SmallGear_T * Gear_Module + Gear_Module + Gear_Module)))- tan(Gear_PAngle)) * 360 deg / (PI + PI)

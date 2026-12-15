@@ -71,7 +71,7 @@ Fusion to clear previously loaded Python modules.
 
 ## About SketchedGears
 
-**Version 0.14.4 — SketchedGears**, with the experimental sketch-local editor. New objects store their inputs as sketch dimensions and are edited through **Create → Sketched Gears → Edit Object**. The Create commands do not create User Parameters. [Try the experiment and read its limitations](docs/sketch-local-editor.md). Older objects are not converted automatically.
+**Version 0.15.0 — SketchedGears**, with the experimental sketch-local editor. New objects store their inputs as sketch dimensions and are edited through **Create → Sketched Gears → Edit Object**. The Create commands do not create User Parameters. [Try the experiment and read its limitations](docs/sketch-local-editor.md). Older objects are not converted automatically.
 
 **As of 0.14.4, there is no Name field.** Objects receive automatic internal IDs, without new User Parameters. Edit by selecting an object in the editor or picking its centre/start point/tagged geometry.
 
@@ -81,7 +81,7 @@ A Python add-in for Autodesk Fusion with six sketch commands in an active **2D s
 
 - **Create → Sketched Gears → Cogwheel** — gear from a centre point.
 - **Create → Sketched Gears → Rack** — rack from a pitch line, start point and back point.
-- **Create → Sketched Gears → Timing Belt** — trapezoidal belt definition and circular print layout.
+- **Create → Sketched Gears → Timing Belt** — four-curve tooth definition and circular print layout.
 - **Create → Sketched Gears → Length Constraint** — sets a normal line length dimension from pitch and belt/pulley tooth counts.
 - **Create → Sketched Gears → Timing Pulley** — independent timing pulley from pitch, tooth count and belt profile dimensions.
 - **Create → Sketched Gears → Internal Gear** — rigid ring gear with internal involute teeth.
@@ -134,33 +134,40 @@ Direction and tooth side are chosen at creation. Native constraints are intended
 
 ## Timing Belt and Timing Pulley
 
-Since version **0.12**, a separate timing system replaces the previous belt. **Cogwheel**, Rack and Internal Gear retain their standard tooth profiles. Use **Timing Pulley** for belt drives.
+Version **0.15.0** creates Timing Belts using the manually demonstrated **two circular arcs and two straight flanks per tooth**. Three radial construction lines control the master sector. There are no per-corner X/Y dimensions and no sampled flank segments.
 
-First create **Create → Sketched Gears → Timing Belt** from a centre point:
+Create **Create → Sketched Gears → Timing Belt** from a centre point:
 
 | Input | Meaning |
 | --- | --- |
 | Pitch | Distance between teeth along the pitch line; default `5 mm`. |
-| Number Of Teeth | Determines the belt's pitch length and circular print diameter. |
-| Thickness | Continuous backing material, excluding tooth height; default 2 mm. |
-| Tooth Height | Tooth height from the inside of the backing; default 1.2 mm. |
-| Tooth Profile | Fixed **Trapezoidal**, 40° included angle. |
+| Number Of Teeth | Determines pitch length and circular print diameter, 8–512 within profile validity limits. |
+| Thickness | Continuous backing, excluding the teeth; default `2 mm`. |
+| Tooth Height | Radial height below the backing's inner surface; default `1.2 mm`. |
+| Flank Angle | Angle to the inward radius at the tooth root; default `20 deg`. |
 
-Pitch Diameter is displayed as information and refers to the backing's centreline. Extrude the ring region between the toothed inner contour and outer circle. Set the belt's axial width with Extrude.
+The land arc and the tooth-root sector each occupy **`180 deg / Number Of Teeth`**. The tip arc is concentric with the root arc. Both radii are dimensioned from the selected centre:
 
-Run **Create → Sketched Gears → Timing Pulley** and select a centre point, **Number Of Teeth**, **Pitch**, **Belt Thickness**, **Tooth Height** and **Clearance** (default 0.1 mm). No belt needs to exist in the document. Match the pitch, backing thickness and tooth height to the belt. Belt Thickness is needed because the pitch line lies halfway through the backing: the pulley tooth tips lie at `pitch radius − belt thickness/2 − clearance`. The belt tooth count is not needed for the pulley.
+```text
+pitch radius = NumberOfTeeth * Pitch / (2 * PI)
+root radius  = pitch radius - Thickness / 2
+tip radius   = root radius - ToothHeight
+outer radius = pitch radius + Thickness / 2
+```
 
-Both timing objects support **8–512 teeth**, within the contour's validity limits. The belt must be long enough for the entire path. Length Constraint sets the nominal centre distance on a normal sketch line.
+The straight flanks use the **short intersection** with the tip circle. One flank has a derived length dimension and the other is Equal; the Flank Angle input controls that length. This excludes the far-side long-chord solution observed in the manual experiment. The centre is not fixed by the add-in.
 
-**The profile family is custom and T-inspired, not ISO/T5/HTD/GT2 certified.** Arbitrary Pitch, Thickness and Tooth Height values mean standard dimensions are not guaranteed. The length-preserving line is assumed to lie halfway through the TPU backing; this needs validation with a test print. Pressure Angle, Backlash and Root Fillet are absent from the timing dialogs. Standard gears are not timing pulleys.
+Pitch Diameter is displayed as information. Extrude the **ring** between the toothed inner contour and the outer circle; set axial width with Extrude. Native Extrude selection tracking still needs testing after tooth-count changes. The existing profile-recovery mechanism remains in use and includes the new Flank Angle input.
 
-All inputs reside in the sketch, without automatically created User Parameters. **Edit Object** edits the belt's four or the pulley's five values. Since **0.14**, objects are entirely independent; no link or timeline order between belt and pulley is required. Older definitions are not migrated.
+All five belt inputs live in sketch-owned dimensions. **Edit Object** edits them without replacing the arcs, lines or circular pattern. Shared User Parameter expressions may be entered in any field. New User Parameters are not created automatically. Create a new belt to try the new construction; old sampled belt objects are not converted.
 
-You can create shared User Parameters yourself, such as `DrivePitch = 5 mm`, `BeltThickness = 2 mm` and `ToothHeight = 1.2 mm`, and enter these names in the corresponding belt and pulley fields. The expressions are saved and drive native sketch dimensions even with the add-in disabled. Without such shared expressions, changing a belt does not affect the pulleys.
+**Timing Pulley currently retains its previous sampled profile and five independent inputs**: Number Of Teeth, Pitch, Belt Thickness, Tooth Height and Clearance. Matching the pitch and radial dimensions does not make it an exact conjugate of the new half-pitch, radial-angle belt profile. Updating the pulley contour is separate work; do not treat 0.15.0 as verification of a new matched drive pair. Standard Cogwheel, Rack and Internal Gear geometry is unchanged.
 
-![Timing family: mathematical preview at different scales](docs/timing-preview.svg)
+Both timing profiles are custom, not certified T5/HTD/GT2 definitions. The pitch line is assumed at the backing midline. Physical fit and TPU deformation require testing.
 
-See [mathematics, independent inputs and test status](docs/belt-implementation.md). Executable native checks are in **`fusion_checks/TimingSmoke/`**, but have not been run in Fusion here.
+For geometry and native API details, see [belt implementation](docs/belt-implementation.md). **`fusion_checks/BeltSmoke/`** tests the new construction in a new unsaved Fusion document; native execution is still pending. The older timing-family illustration below depicts the sampled belt/pulley model.
+
+![Legacy timing family: mathematical preview at different scales](docs/timing-preview.svg)
 
 ## Length Constraint
 
@@ -279,7 +286,7 @@ Version 0.6.1's dialog selection also needs manual testing: start with no presel
 
 See [gear implementation](docs/implementation.md), [rack mathematics and references](docs/rack-implementation.md) and [API research](docs/fusion-api-research.md).
 
-For belts, **`fusion_checks/BeltSmoke/`** creates a new unsaved document, selects the timing belt's ring profile, extrudes it and checks volume and feature status after changes to its four inputs. The script is prepared but has not yet been run in Fusion. See [belt model and implementation](docs/belt-implementation.md).
+For belts, **`fusion_checks/BeltSmoke/`** creates a new unsaved document with a free centre, verifies two arcs and two lines per tooth plus three construction lines, and checks the same Extrude through 60/100/101/170/180/224/225/230/285 teeth and changes to all five inputs. It records native volume before existing profile recovery and verifies the final volume against exact circular-arc area. The script is prepared but has not been run in Fusion here. See [belt model and implementation](docs/belt-implementation.md).
 
 For ring gears, **`fusion_checks/InternalGearSmoke/`** provides equivalent checks of the ring profile, Extrude and all six parameters. It is prepared but has not yet been run in Fusion.
 

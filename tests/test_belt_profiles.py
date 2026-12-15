@@ -110,6 +110,19 @@ class BeltProfileTests(unittest.TestCase):
         self.assertEqual(self.sync()['rebound'],1)
         self.assertEqual(self.feature.assignments,1)
 
+    def test_new_flank_angle_input_also_refreshes_bound_extrude(self):
+        attr=self.sketch.attributes.itemByName(ATTRIBUTE_GROUP,'Belt')
+        metadata=json.loads(attr.value)
+        metadata['inputRecords']['flank_angle']=dict(dimensionToken='angle',offset=.25,scale=.01)
+        attr.value=json.dumps(metadata)
+        angle=NS(isValid=True,parentSketch=self.sketch,parameter=NS(value=.25+.01*.349))
+        original=self.design.findEntityByToken
+        self.design.findEntityByToken=lambda t:[angle] if t=='angle' else original(t)
+        self.sync()
+        angle.parameter.value=.25+.01*.436
+        self.assertEqual(self.sync()['rebound'],1)
+        self.assertEqual(self.feature.assignments,1)
+
     def test_unbound_disk_is_not_guessed_to_be_a_belt(self):
         self.feature._profile=self.disk
         self.assertEqual(self.sync()['captured'],0)

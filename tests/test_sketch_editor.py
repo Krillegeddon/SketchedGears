@@ -43,7 +43,7 @@ class EditorTests(unittest.TestCase):
 
 
 
-    def make_session(self):
+    def make_session(self,arc_belt=False):
         e = self.editor
         from test_local_parameters import calculate
         class Event:
@@ -112,9 +112,11 @@ class EditorTests(unittest.TestCase):
                     dict(name='Ring',prefix='Ring',kind='internal-gear',inputRecords={k:{} for k in keys+['back_thickness']}),
                     dict(name='Wheel',prefix='Wheel',kind='timing-cogwheel',inputRecords={k:{} for k in ('teeth','clearance','module','thickness','tooth_height')}),
                     dict(name='Distance',prefix='TimingDistanceExample',kind='timing-distance-line',inputRecords={k:{} for k in ('module','belt_teeth','wheel_one_teeth','wheel_two_teeth')})]
+        if arc_belt:
+            metadata[2]['inputRecords']['flank_angle']={}
         e.stored_objects = lambda sketch:metadata
         e.load_object = lambda sketch,prefix:next(m for m in metadata if m['prefix'] == prefix)
-        sources = dict(teeth='12',module='1 mm',fillet='0.15 mm',pressure_angle='20 deg',backlash='0 mm',back_thickness='2 mm',thickness='2 mm',tooth_height='1 mm',clearance='0.1 mm',belt_teeth='64',wheel_one_teeth='12',wheel_two_teeth='24')
+        sources = dict(teeth='12',module='1 mm',fillet='0.15 mm',pressure_angle='20 deg',backlash='0 mm',back_thickness='2 mm',thickness='2 mm',tooth_height='1 mm',clearance='0.1 mm',belt_teeth='64',wheel_one_teeth='12',wheel_two_teeth='24',flank_angle='20 deg')
         e.read_inputs = lambda design,sketch,m:({}, {k:sources[k] for k in m['inputRecords']})
         self.values_seen = []
         def build(design,sketch,m,values):
@@ -170,6 +172,25 @@ class EditorTests(unittest.TestCase):
         self.assertTrue(s.entries['thickness'].isVisible)
         self.assertTrue(s.entries['tooth_height'].isVisible)
         self.assertIn('Independent',s.status.text)
+
+    def test_arc_belt_exposes_flank_angle_and_hides_it_for_other_objects(self):
+        import math
+        _,s,_=self.make_session(arc_belt=True)
+        s.choose('Belt')
+        entry=s.entries['flank_angle']
+        self.assertEqual(entry.name,'Flank Angle')
+        self.assertTrue(entry.isVisible)
+        entry.expression='25 deg'
+        _,expressions,_=s.read()
+        self.assertEqual(expressions['flank_angle'],'25 deg')
+        self.assertAlmostEqual(self.values_seen[-1][1]['flank_angle'],math.radians(25))
+        self.assertIn('Two arcs',s.status.text)
+        s.choose('Wheel')
+        self.assertFalse(entry.isVisible)
+        self.assertNotIn('flank_angle',s.read()[1])
+        s.choose('Belt')
+        self.assertIs(s.entries['flank_angle'],entry)
+        self.assertTrue(entry.isVisible)
 
     def test_retired_distance_line_is_not_offered_in_editor(self):
         e,s,_ = self.make_session()

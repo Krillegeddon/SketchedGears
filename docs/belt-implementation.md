@@ -1,4 +1,40 @@
-# Timing Belt and Timing Pulley — version 0.14
+# Timing Belt — native four-curve construction, version 0.15.0
+
+## Current Timing Belt construction
+
+The new Timing Belt follows the user's manual sketch: two true concentric arcs and two straight flanks in each tooth period. Root land and tooth-root sectors are both `PI / teeth` radians, or half a pitch. There is no 0.53 width ratio in this belt model. Pitch remains on the backing midline.
+
+`belt_arc_geometry.py` owns the pure mathematical definition and validation. Its five inputs are teeth, module (UI Pitch divided by PI), backing thickness, radial tooth height and flank angle. The angle defaults to 20 degrees and is measured against the inward radial ray at a tooth root.
+
+For pitch radius `P`, root radius `R`, tip radius `r`, tooth height `h`, tooth count `N` and flank angle `phi`:
+
+```text
+P = module*N/2
+R = P-thickness/2
+r = R-h
+outer_radius = P+thickness/2
+root_angle = PI/N
+delta = asin(R/r*sin(phi))-phi
+tip_angle = PI/N-2*delta
+L_near = h*(R+r)/(R*cos(phi)+sqrt(r*r-R*R*sin(phi)*sin(phi)))
+```
+
+The final expression is the rationalized short root of the line/circle intersection equation. A long cross-ring chord cannot satisfy the length `L_near`. The input is rejected if the tip reaches the centre, the ray does not intersect the tip circle, or the tip angle is nonpositive. Circumference and exact circular-sector areas are calculated without polygon approximation.
+
+`belt_backend.py` creates the two arcs through [addByCenterStartSweep](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/fusion_SketchArcs_addByCenterStartSweep.htm), with positive CCW sweeps. It connects the actual arc endpoints with the flanks, adds three construction radii and one full circular pattern of the **four profile curves only**. All arcs share the selected centre point. The reference centre is not fixed.
+
+The native driving constraints are: Vertical on the first guide; Equal on the first/last guides; root and tip radius dimensions; two half-period angular dimensions; one short-flank aligned length; and Equal on the two flanks. There are no coordinate helper points/dimensions. [Angular dimension text locations](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/fusion_SketchDimensions_addAngularDimension.htm) are placed inside the required acute sectors. The existing five sketch-input carriers, construction pitch circle and normal outer circle retain input expressions and the Edit Object workflow.
+
+New profile ID: `half-pitch-circular-arcs-v1`. Four source-curve tokens are stored for native diagnostic identity checks. One flank retains the master-tooth attribute used for belt-ring recognition; all four contour curves are selectable by Edit Object. The existing Extrude intent/rebinding fingerprint now includes Flank Angle. No new update listener or geometry-redrawing callback was introduced.
+
+**Scope:** only new Timing Belts use this construction. The sampled `belt_geometry.py` remains for old saved-object validation, legacy diagnostics and the unchanged Timing Pulley. The old exact sampled belt/pulley complementarity described below does not apply to the new half-pitch belt. A matching pulley update and physical fit verification are separate work. There is no automatic conversion of older belt sketches.
+
+**Verification:** 181 local tests pass, including native API-boundary calls, angle-field switching/editing, persisted driver expressions and profile-recovery fingerprints. Mathematical checks cover every integer count 8–512 and enforce the short flank, correct angle/radii and closed sector seam. These are not Fusion solver tests. `fusion_checks/BeltSmoke/` checks a free centre, four-curve pattern counts, retained source/Extrude identity and exact volume through the user's tested counts up to 285, plus all five input changes. It records the native result before invoking the existing recovery. Fusion execution and physical printing have not been performed here.
+
+## Previous sampled timing family (0.12–0.14)
+
+The remainder documents the old belt model and the Timing Pulley that still uses it.
+
 
 The timing UI now accepts **Pitch** directly (default **5 mm**) for belts and pulleys. The editor displays pitch for existing timing objects as well. The internal geometry and stored module values described below remain module-based: `module = pitch / PI`. User expressions are converted at the UI boundary and remain linked. Standard gear/rack/internal-gear Module fields are unchanged.
 

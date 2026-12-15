@@ -32,7 +32,7 @@ Inputs remain native after disabling the add-in. The editing dialog itself requi
 
 ## Timing system
 
-Timing Belt has four independent inputs: teeth/module/thickness/tooth_height. Timing Pulley has five independent inputs: teeth/clearance/module/thickness/tooth_height. All appear in the editing dialog. No reference to a belt is saved. Shared User Parameter expressions can be entered manually. See the [timing model](belt-implementation.md).
+New Timing Belts have five independent inputs: teeth/module/thickness/tooth_height/flank_angle. Older sampled belts retain their original four inputs. Timing Pulley has five independent inputs: teeth/clearance/module/thickness/tooth_height. All appear in the editing dialog. No reference to a belt is saved. Shared User Parameter expressions can be entered manually. See the [timing model](belt-implementation.md).
 
 ## Verification
 

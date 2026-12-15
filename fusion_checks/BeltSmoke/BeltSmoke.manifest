@@ -2,8 +2,10 @@
   "autodeskProduct": "Fusion",
   "type": "script",
   "author": "SketchedGears",
-  "description": {"": "Verify a new belt sketch, all four timing inputs and a downstream Extrude."},
-  "version": "0.12.0",
+  "description": {
+    "": "Test the four-curve belt, five inputs, a free centre and the same Extrude through 285 teeth."
+  },
+  "version": "0.15.0",
   "supportedOS": "windows|mac",
   "editEnabled": true
 }

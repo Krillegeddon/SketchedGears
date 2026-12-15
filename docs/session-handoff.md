@@ -1,6 +1,16 @@
 # Handoff: SketchedGears, version 1 feature scope
 
-Updated 2026-12-01. Read this first in a new session, then read the code for the feature to be changed.
+Updated for version 0.15.0. Read this first in a new session, then read the code for the feature to be changed.
+
+## Fusion Timing Belt simplified, version 0.15.0
+
+User's P1S printer is working again and Fusion is now the primary target. Implemented the manually demonstrated belt construction: half-pitch root and land angles, two real concentric arcs, two straight flanks, three radial guides, free placement centre. No coordinate-dimension lattice, width ratio or sampled segments in newly created belts.
+
+New `belt_arc_geometry.py` (five inputs, including Flank Angle default 20 degrees) and a dedicated `belt_backend.py`. The angle is measured against the inward radial ray at the root, not the old flat included-angle model. Use rationalized near-intersection flank length and Equal on flanks; this excludes the far-side long-chord solution that generated the user's grid. Root and tip are absolute radial dimensions from the selected centre. Native inputs remain sketch-owned carriers, and Edit Object supports the angle field. Existing profile recovery now fingerprints angle changes too.
+
+New profile ID `half-pitch-circular-arcs-v1`; old sampled belt definitions are not migrated. `belt_geometry.py`, `ring_backend.py` and Timing Pulley retain their old model. Do not claim the old pulley is an exact conjugate of the new half-pitch belt. Other CAD ports and other gear/rack/internal-gear backends are unchanged. Matching pulley work is not included in this request.
+
+181 local tests pass, including every count 8–512 mathematically, native API boundary topology, persisted five-input edits, invalid-input rollback and profile recovery. Native Fusion is unavailable here. Updated BeltSmoke for free-centre counts 60→100→101→170→180→224→225→230→285→60, all inputs, source/Extrude identities, curve counts, exact arc area/volume, and before/after profile recovery logs. Smoke report is OS-temp `SketchedGears-arc-belt-smoke.json`. Do not claim native solver, live Extrude or physical TPU verification until it runs. The source folder is the user's established deployment path: copy all files, stop/start the add-in; restart Fusion if module caches persist. No commit/push/deployment requested.
 
 ## Short command labels and Distance Line retirement, 2026-12-06
 

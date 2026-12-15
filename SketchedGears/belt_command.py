@@ -12,7 +12,7 @@ import adsk.fusion
 from .fusion_backend import next_prefix
 from .belt_backend import create_belt
 from .belt_geometry import MIN_TEETH, MAX_TEETH
-from .belt_geometry import build_belt_from_inputs
+from .belt_arc_geometry import build_arc_belt_from_inputs
 
 
 
@@ -43,9 +43,11 @@ class Session:
         self.pitch_info = inputs.addTextBoxCommandInput("pitchInfo", "Pitch Diameter", "—", 1, True)
         self.thickness = inputs.addValueInput("thickness", "Thickness", "mm", adsk.core.ValueInput.createByString("2 mm"))
         self.tooth_height = inputs.addValueInput("tooth_height", "Tooth Height", "mm", adsk.core.ValueInput.createByString("1.2 mm"))
+        self.flank_angle = inputs.addValueInput("flank_angle", "Flank Angle", "deg", adsk.core.ValueInput.createByString("20 deg"))
         self.thickness.tooltip = "Backing material thickness, excluding teeth. Pitch line is assumed at its midline."
-        self.tooth_height.tooltip = "Radial tooth height below the backing inner surface. Must leave a positive trapezoidal tip width."
-        inputs.addTextBoxCommandInput("fixed", "Tooth Profile", "Trapezoidal · 40° included angle\nCustom profile family; use Timing Pulley.", 2, True)
+        self.tooth_height.tooltip = "Radial tooth height below the backing inner surface. Must leave a positive tip arc."
+        self.flank_angle.tooltip = "Angle between a straight flank and the inward radius at its root. Defaults to 20 degrees."
+        inputs.addTextBoxCommandInput("fixed", "Tooth Profile", "Two circular arcs and two straight flanks\nRoot and land each occupy half a tooth pitch.", 2, True)
         self.status = inputs.addTextBoxCommandInput("status", "", "", 3, True)
         self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Sets belt pitch length, not the mating wheel size."
         self.module.tooltip = "Distance between teeth along the pitch line. Match the pulley pitch; default 5 mm."
@@ -68,13 +70,14 @@ class Session:
         units = self.design.unitsManager
         values, expressions = [], {}
         for key, entry, unit in (("teeth", self.teeth, ""), ("module", self.module, "mm"),
-                                 ("thickness", self.thickness, "mm"), ("tooth_height", self.tooth_height, "mm")):
+                                 ("thickness", self.thickness, "mm"), ("tooth_height", self.tooth_height, "mm"),
+                                 ("flank_angle", self.flank_angle, "deg")):
             if not entry.isValidExpression or not is_valid_expression(units,entry.expression, unit):
                 raise ValueError(f"Enter a valid expression for {entry.name}.")
             value, expression = timing_input(key, evaluate_expression(units,entry.expression, unit), entry.expression)
             values.append(value)
             expressions[key] = expression
-        tooth = build_belt_from_inputs(values, prefix=name)
+        tooth = build_arc_belt_from_inputs(values, prefix=name)
         return center, values, expressions, tooth
 
 

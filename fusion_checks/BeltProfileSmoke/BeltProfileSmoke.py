@@ -23,7 +23,7 @@ def run(context):
     sys.path.insert(0, repo)
     try:
         from SketchedGears.belt_backend import create_belt
-        from SketchedGears.belt_geometry import build_belt_from_inputs
+        from SketchedGears.belt_arc_geometry import build_arc_belt_from_inputs as build_belt_from_inputs
         from SketchedGears.identity import ATTRIBUTE_GROUP
         from SketchedGears.recompute_guard import Controller
         from SketchedGears.belt_profiles import BINDING_GROUP, BINDING_KEY
@@ -55,9 +55,8 @@ def run(context):
         if extrude.attributes.itemByName(BINDING_GROUP, BINDING_KEY) is None:
             raise AssertionError('The original belt ring selection was not captured.')
         extrude_token = extrude.entityToken
-        masters = [curve for curve in sketch.sketchCurves.sketchLines
-                   if curve.attributes.itemByName(ATTRIBUTE_GROUP, prefix)
-                   and curve.attributes.itemByName(ATTRIBUTE_GROUP, prefix).value.endswith('-master-tooth')]
+        from SketchedGears.sketch_storage import load_object,resolve
+        masters = [resolve(design,sketch,load_object(sketch,prefix)['masterTokens'][1])]
         if len(masters) != 1:
             raise AssertionError('Missing tagged master contour.')
         master_token = masters[0].entityToken
