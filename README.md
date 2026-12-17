@@ -69,9 +69,35 @@ again, and replace the installed `SketchedGears` folder with the new inner folde
 Start the add-in again. If Fusion still shows the old behaviour, close and reopen
 Fusion to clear previously loaded Python modules.
 
+## What's new in 0.18.4
+
+Changes since 0.15.0. Gears created with earlier versions are not converted: create new objects to get the new sketches.
+
+- **Cogwheel redrawn (0.16).** Each tooth is now made of exact curves instead of sampled line segments:
+  - per flank a root arc, a tangent root fillet arc, one line and one fitted spline through seven involute points;
+  - one tip arc across the top.
+
+  Only the left half of the master tooth is dimensioned, using a few named points dimensioned to the centre. The right half is mirrored with symmetry constraints about a construction centreline, then the tooth is circularly patterned.
+- **Constraints with a single solution (0.16.5, 0.18.3).** No radius, Equal, parallel or aligned constraints are used. No point has a nearby second solution, so large changes to module or tooth count should keep the intended shape. This has been tested in Fusion through Edit Object; changes through User Parameters have not yet been retested since 0.18.3.
+- **Root depth and backlash (0.16).**
+  - Root depth is now 1.2 × Module + 0.0508 mm, as in Fusion's SpurGear add-in.
+  - **Backlash** is now the **total** backlash of the gear pair: each gear is thinned by half of it.
+  - The Root Fillet Radius is exact, and the dialog shows the largest value that fits.
+- **Timing Pulley matches the Timing Belt (0.17).** The grooves are the belt's teeth bent around the pulley. The new **Flank Angle** input defaults to 20°. Each tooth is drawn with the same half-tooth, mirror and pattern approach as the cogwheel.
+- **Internal Gear redrawn like the cogwheel (0.18).** It uses involute splines and an exact fillet, has the same root depth, and follows the same pair-backlash convention.
+- **More robust creation (0.18.2).** The centre point is held still while a gear is built and while Edit Object applies a change. Before this, Fusion's solver could move a free centre point and leave parts of the tooth behind. Small modules and fillets could then fail with "Failed to solve".
+- **Edit Object fixes (0.18–0.18.4).**
+  - Opening the editor no longer crashes on internal gears and timing objects.
+  - Timing objects show a separate **Pitch** field.
+  - **Pick Object** now accepts any tooth of a gear, not only the master tooth or the centre point.
+- **Self-diagnosis (0.18.1).** If Fusion fails to build a cogwheel, the add-in rebuilds it step by step in temporary sketches. It then writes a report, `SketchedGears-cogwheel-diagnosis.json`, to the temp folder; please attach it to bug reports.
+- **Removed.**
+  - The `tools/SketchedGearsCleanup` script for version 0.1 gears.
+  - The old sampled ring-gear backend.
+
 ## About SketchedGears
 
-**Version 0.15.0 — SketchedGears**, with the experimental sketch-local editor. New objects store their inputs as sketch dimensions and are edited through **Create → Sketched Gears → Edit Object**. The Create commands do not create User Parameters. [Try the experiment and read its limitations](docs/sketch-local-editor.md). Older objects are not converted automatically.
+**Version 0.18.4 — SketchedGears**, with the experimental sketch-local editor. New objects store their inputs as sketch dimensions and are edited through **Create → Sketched Gears → Edit Object**. The Create commands do not create User Parameters. [Try the experiment and read its limitations](docs/sketch-local-editor.md). Older objects are not converted automatically.
 
 **As of 0.14.4, there is no Name field.** Objects receive automatic internal IDs, without new User Parameters. Edit by selecting an object in the editor or picking its centre/start point/tagged geometry.
 
@@ -83,22 +109,22 @@ A Python add-in for Autodesk Fusion with six sketch commands in an active **2D s
 - **Create → Sketched Gears → Rack** — rack from a pitch line, start point and back point.
 - **Create → Sketched Gears → Timing Belt** — four-curve tooth definition and circular print layout.
 - **Create → Sketched Gears → Length Constraint** — sets a normal line length dimension from pitch and belt/pulley tooth counts.
-- **Create → Sketched Gears → Timing Pulley** — independent timing pulley from pitch, tooth count and belt profile dimensions.
+- **Create → Sketched Gears → Timing Pulley** — timing pulley matching a Timing Belt, from pitch, tooth count and the belt's profile dimensions.
 - **Create → Sketched Gears → Internal Gear** — rigid ring gear with internal involute teeth.
 
 For **Cogwheel**, select a centre point and enter five geometry parameters:
 
 - **Number Of Teeth** — integer tooth count, 8–128 in the first version.
 - **Module** — metric module in mm, default 1 mm. A positive value or an expression referencing a shared module parameter.
-- **Root Fillet Radius** — positive radius for the line-approximated root fillet.
+- **Root Fillet Radius** — exact radius of the tangent root fillet arc. The dialog shows the largest value that fits.
 - **Pressure Angle** — pressure angle in degrees, default 20°. Must be greater than 0° and less than 45° and produce a valid contour together with the other values.
-- **Backlash** — reduction of tooth thickness along the pitch circle for this gear, default 0 mm. Must be zero or positive.
+- **Backlash** — **total** circular backlash for the gear pair, default 0 mm. Each gear is thinned by half of it. Must be zero or positive.
 
-**Pitch Diameter** is displayed as read-only information and updates when Module or Number Of Teeth changes: `Pitch Diameter = Module × Number Of Teeth`. With module 1 mm, the pitch diameter is 10 mm for 10 teeth and 15 mm for 15 teeth. The geometry is a metric, unshifted spur gear. Manufacturing undercut and the tool-generated root trochoid are not modelled.
+**Pitch Diameter** is displayed as read-only information and updates when Module or Number Of Teeth changes: `Pitch Diameter = Module × Number Of Teeth`. With module 1 mm, the pitch diameter is 10 mm for 10 teeth and 15 mm for 15 teeth. The geometry is a metric, unshifted spur gear: addendum = Module, root depth = 1.2 × Module + 0.0508 mm, as in Fusion's SpurGear add-in (a larger root diameter than ISO's 1.25 × Module for modules above about 1 mm). Manufacturing undercut and the tool-generated root trochoid are not modelled.
 
 Use the same module and pressure angle for gears that will mesh. You can create a shared User Parameter, such as `GearModule = 1 mm`, and enter `GearModule` in the Module field for both gears. The expression is saved so that changing the shared parameter later affects both. Module and pressure angle are basic requirements; correct centre distance, clearance and possible undercut still need to be considered.
 
-Backlash is distributed symmetrically between the two tooth flanks and does not change the pitch, tip or root diameter. The value means **tooth thinning for one gear**, not the total backlash of the gear pair. At nominal centre distance, both gears' tooth thinning contributes to the pair's circular backlash: for example, 0.05 mm on each gear gives a nominal total of 0.10 mm. This is an ideal geometric relationship, not a check of tolerances or interference. [KHK describes tooth thinning and backlash](https://khkgears.us/media/1n2lxhd5/gear-solutions_khk_a-primer-on-backlash-and-its-purpose-in-gear-designs.pdf).
+Backlash is distributed symmetrically between the two tooth flanks and does not change the pitch, tip or root diameter. Since version **0.16** the value means the **total backlash of the gear pair**: each cogwheel is thinned by half of it, so two cogwheels created with the same value (for example a shared `GearBacklash` parameter) mesh with exactly that circular backlash at nominal centre distance. A cogwheel meshing with a gear made by another tool gets only half of the value from this side. Since **0.18** Internal Gear uses the same convention; Rack still uses tooth thinning per object. This is an ideal geometric relationship, not a check of tolerances or interference. [KHK describes tooth thinning and backlash](https://khkgears.us/media/1n2lxhd5/gear-solutions_khk_a-primer-on-backlash-and-its-purpose-in-gear-designs.pdf).
 
 **8 and 10 teeth are supported as sketch contours.** At low tooth counts, undercut and interference with the mating gear are relevant. This model retains its simplified root transition and calculates neither tool-generated undercut nor profile shift. A closed contour therefore does not mean that a gear pair will work without interference. See [KHK's explanation of undercut](https://khkgears.us/media/e5hdctid/gear-solutions_khk_addendum-modification-and-undercut.pdf).
 
@@ -161,13 +187,21 @@ Pitch Diameter is displayed as information. Extrude the **ring** between the too
 
 All five belt inputs live in sketch-owned dimensions. **Edit Object** edits them without replacing the arcs, lines or circular pattern. Shared User Parameter expressions may be entered in any field. New User Parameters are not created automatically. Create a new belt to try the new construction; old sampled belt objects are not converted.
 
-**Timing Pulley currently retains its previous sampled profile and five independent inputs**: Number Of Teeth, Pitch, Belt Thickness, Tooth Height and Clearance. Matching the pitch and radial dimensions does not make it an exact conjugate of the new half-pitch, radial-angle belt profile. Updating the pulley contour is separate work; do not treat 0.15.0 as verification of a new matched drive pair. Standard Cogwheel, Rack and Internal Gear geometry is unchanged.
+Since version **0.17**, **Timing Pulley** matches this belt. Its grooves are the belt's teeth bent around the pulley: each groove spans half a pitch at the land, plus Clearance per side, and its floor is as wide as a straight belt's tooth tip. Each pulley tooth is drawn like the cogwheel: three named points on half a tooth pointing up (land corner `A`, floor corner `B`, groove middle `G`), dimensioned to the centre, mirrored with symmetry about a construction centreline, then circularly patterned. Per tooth: 5 curves (2 groove floor arcs, 2 straight flanks, 1 land arc) and 7 dimensions, with no Equal, parallel or radius constraint.
+
+| Input | Meaning |
+| --- | --- |
+| Number Of Teeth | Pulley teeth, 8–512. |
+| Pitch, Belt Thickness, Tooth Height, Flank Angle | Same values as the belt (share User Parameters to keep them linked). |
+| Clearance | Lowers lands and groove floors radially and widens each groove by this much per side along the pitch line; default `0.1 mm`. |
+
+The pulley needs no belt tooth count. At zero clearance a belt of any tooth count wraps the pulley without overlap; a belt printed with few teeth has slightly narrower tooth tips than the straight belt used for the groove floor. Pulleys from earlier versions keep their old sampled profile and are not converted.
 
 Both timing profiles are custom, not certified T5/HTD/GT2 definitions. The pitch line is assumed at the backing midline. Physical fit and TPU deformation require testing.
 
-For geometry and native API details, see [belt implementation](docs/belt-implementation.md). **`fusion_checks/BeltSmoke/`** tests the new construction in a new unsaved Fusion document; native execution is still pending. The older timing-family illustration below depicts the sampled belt/pulley model.
+For geometry and native API details, see [belt implementation](docs/belt-implementation.md). **`fusion_checks/BeltSmoke/`** and **`fusion_checks/TimingSmoke/`** test the belt and the pulleys in a new unsaved Fusion document.
 
-![Legacy timing family: mathematical preview at different scales](docs/timing-preview.svg)
+![Timing belt and pulleys: mathematical preview at different scales](docs/timing-preview.svg)
 
 ## Length Constraint
 
@@ -216,7 +250,9 @@ is pending.
 
 Since version **0.9**, **Create → Sketched Gears → Internal Gear** creates a rigid ring gear. Select a centre point in the active sketch and enter **Number Of Teeth**, **Module**, **Root Fillet Radius**, **Pressure Angle**, **Backlash** and **Back Thickness**. Defaults are 64 teeth, module 1 mm, root fillet radius 0.15 mm, pressure angle 20°, backlash 0 mm and back thickness 2 mm. **Pitch Diameter** is displayed as information.
 
-This uses internal involute flanks. The timing system is described separately above. **Back Thickness** is the radial material thickness outside the tooth roots. Select the ring region between the tooth contour and outer circle when extruding. Six sketch-owned input dimensions allow later editing through Edit Object.
+Since version **0.18** the ring gear is drawn like the cogwheel, turned inside out: one tooth pointing towards the centre, with per flank a root arc, a tangent root fillet arc, one line and one fitted spline through seven involute points, and one tip arc across the inner end. Only the left half of the master tooth is dimensioned; the right half is mirrored with symmetry constraints about a construction centreline, then the tooth is circularly patterned. Per tooth: 9 curves and 31 dimensions, with no radius, parallel or Equal constraint. The tip lies at `rp − m`, the root at `rp + 1.2m + 0.0508 mm` (the cogwheel's dedendum), and the involute runs from the tip up to `rp + m`, the highest point a standard pinion's tip reaches. **Backlash** is the total for the gear pair, as for Cogwheel. Ring gears from earlier versions are not converted.
+
+**Back Thickness** is the radial material thickness outside the tooth roots. Select the ring region between the tooth contour and outer circle when extruding. Six sketch-owned input dimensions allow later editing through Edit Object.
 
 Use the same module and pressure angle as the external gear. Nominal centre distance is `(ring pitch diameter − gear pitch diameter) / 2`. For example, module 1 mm, 64 ring teeth and 24 gear teeth give a 20 mm centre distance. The ring and gear therefore have different centre points.
 
@@ -234,20 +270,6 @@ Older objects retain their previous User Parameter control and are still edited 
 
 Cancel makes no changes. Each tooth profile's validity limits are checked before applying edits. Preserving native contours reduces the risk of lost Extrude references, but does not guarantee that Fusion can solve every change. See [test status and manual checklist](docs/sketch-local-editor.md).
 
-## Clean up gears from version 0.1
-
-Updating the add-in does not change existing documents. A separate tool removes old helper User Parameters without recreating the gear:
-
-1. Copy the entire project to the computer running Fusion, preserving the folder structure, and update the add-in to the latest version.
-2. Save the document and start editing the sketch containing the old gears.
-3. Add **`tools/SketchedGearsCleanup/`** as a **script** in Scripts and Add-Ins.
-4. Run the script and press OK in **Clean Up SketchedGears Parameters**.
-5. Check parameters and any Extrude operations. The operation can be reversed with Undo.
-
-The tool processes old SketchedGears gears in the active sketch. It rewrites expression references, preserves existing contour lines and patterns, and removes helper User Parameters that Fusion allows it to delete. It adds two helper points with standard sketch dimensions to share root calculations. Parameters still in use that cannot be deleted are retained and reported. On failure, the command transaction is aborted. It preserves the old profile's three inputs and does not add editable Pressure Angle or Backlash.
-
-**The cleanup tool and the new expression links need testing in Fusion.** Local tests verify the expanded formulas' values, references and absence of circular dependencies, but do not replace Fusion's solver or Extrude checks.
-
 ## Automatic update recovery
 
 If Fusion leaves a generated contour behind after a projected centre or parameter changes, the running add-in now checks for driving dimensions that disagree with the actual geometry. After you close the command or finish sketch editing, it requests a full recompute only if such a mismatch is found. Existing SketchedGears objects are covered too. It does not rebuild on every command when geometry is consistent.
@@ -262,9 +284,9 @@ If an older model has already turned into a disk, edit that Extrude and select t
 
 ## Geometry and accuracy
 
-The contour uses 12 involute points per flank, 6 line segments per root fillet and 4 segments across the tooth tip. Root bottoms between the sector boundary and fillet are straight chords. The radius specifies the circle on which the fillet points lie; the created line segments approximate that circle.
+Since version **0.16**, each cogwheel tooth is a handful of named points with horizontal/vertical dimensions to the centre, joined per flank by a **root arc**, a **tangent root fillet arc**, one **line** and one **fitted spline** through seven involute points, and by one **tip arc** across the top. The spline's end handles are dimensioned so it leaves the line and meets the tip circle along the involute direction. Only the left half of the master tooth is dimensioned; the right half is mirrored with symmetry constraints about a construction centreline, as Fusion's Mirror command does. There are no sampled line segments; the pitch circle, the centreline and the spline handles are construction geometry outside the profile. Per tooth: 9 curves and 31 dimensions, with no radius, parallel or Equal constraint, so changing module or tooth count through User Parameters keeps one solution. See [the specification](docs/spline-tooth-sketch.md) and [implementation](docs/implementation.md).
 
-The first flank segment connects the root point to the first involute point. Below the base circle, it becomes an approximately radial extension. The root fillet is tangent to the directions of its two neighbouring lines in the mathematical model; it is not an exact tool-generated gear root. This is a sketch generator using line approximations, not a verified gear manufacturing model.
+The spline approximates the involute between its nine fit points (S, P1..P7, Q). Below the base circle the flank is a straight line (radial in the normal case), not a tool-generated trochoid. This is a sketch generator, not a verified gear manufacturing model. Create new cogwheels to get the new profile; cogwheels from earlier versions are not converted.
 
 ![Mathematical preview, not a Fusion screenshot](docs/gear-preview.svg)
 
@@ -276,7 +298,7 @@ Local tests cover dimensions, involute points, fillet radius and tangency, secto
 python3 -m unittest discover -s tests -v
 ```
 
-The user has tested gears and racks, including version 0.7's sharp rack roots, in Fusion. **The timing system and internal ring gear have not yet been tested in Fusion or printed here.** Fusion's expression evaluation, solver and Extrude after changes need integration testing. An unchanged number of master segments reduces reference changes, but does not guarantee that Fusion preserves the Extrude profile.
+The user has tested gears and racks, including version 0.7's sharp rack roots, in Fusion. **Physical prints of the timing system and the internal ring gear have not been tested here.** Fusion's expression evaluation, solver and Extrude after changes need integration testing. An unchanged number of master segments reduces reference changes, but does not guarantee that Fusion preserves the Extrude profile.
 
 An executable integration test is in **`fusion_checks/SketchedGearsSmoke/`**. Add that folder as a **script** in Scripts and Add-Ins and run it. The script creates a new unsaved document, creates the gear and an Extrude, changes parameters and checks, among other things, the body's volume against the expected contour. The document remains open for inspection. The test is prepared but has not yet been run in Fusion.
 
@@ -288,7 +310,7 @@ See [gear implementation](docs/implementation.md), [rack mathematics and referen
 
 For belts, **`fusion_checks/BeltSmoke/`** creates a new unsaved document with a free centre, verifies two arcs and two lines per tooth plus three construction lines, and checks the same Extrude through 60/100/101/170/180/224/225/230/285 teeth and changes to all five inputs. It records native volume before existing profile recovery and verifies the final volume against exact circular-arc area. The script is prepared but has not been run in Fusion here. See [belt model and implementation](docs/belt-implementation.md).
 
-For ring gears, **`fusion_checks/InternalGearSmoke/`** provides equivalent checks of the ring profile, Extrude and all six parameters. It is prepared but has not yet been run in Fusion.
+For ring gears, **`fusion_checks/InternalGearSmoke/`** provides equivalent checks of the ring profile, Extrude and all six parameters (volume within the fitted-spline tolerance). It is prepared but has not yet been run in Fusion.
 
 The experiment's new integration test is **`fusion_checks/SketchLocalSmoke/`**. It checks all four profiles, zero new User Parameters and downstream Extrudes. It is prepared but has not been run in Fusion here. The Gear/Rack/Internal smoke scripts use explicit legacy mode for older parameter regressions. BeltSmoke and TimingSmoke test the new sketch-owned timing inputs.
 

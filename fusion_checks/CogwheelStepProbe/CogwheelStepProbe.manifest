@@ -1,0 +1,9 @@
+{
+  "autodeskProduct": "Fusion",
+  "type": "script",
+  "author": "SketchedGears",
+  "description": {"": "Finds the first cogwheel construction step that over-constrains the sketch."},
+  "version": "0.16.1",
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

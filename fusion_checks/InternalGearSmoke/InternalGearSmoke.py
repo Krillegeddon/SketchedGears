@@ -9,13 +9,20 @@ import adsk.fusion
 
 
 def expected_area(values):
+    """Ring area of the ideal profile: exact arcs/line and the analytic involute.
+
+    Fusion's fitted spline only approximates the involute, so volumes are compared
+    with SketchedGearsSmoke's VOLUME_TOLERANCE.
+    """
     from SketchedGears.internal_geometry import build_internal_gear_from_inputs
+    from SketchedGears.geometry import tooth_outline
     ring = build_internal_gear_from_inputs(values)
-    seed = [ring.xy(p) for p in ring.points]
+    seed = tooth_outline(ring, samples=400)[:-1]
+    z = int(values[0])
     outline = []
-    for i in range(int(values[0])):
-        c,s = math.cos(i*2*math.pi/values[0]),math.sin(i*2*math.pi/values[0])
-        outline.extend((x*c-y*s,x*s+y*c) for x,y in seed[:-1])
+    for i in range(z):
+        c,s = math.cos(-i*2*math.pi/z),math.sin(-i*2*math.pi/z)  # the next tooth lies clockwise
+        outline.extend((x*c-y*s,x*s+y*c) for x,y in seed)
     inner = abs(sum(a[0]*b[1]-b[0]*a[1]
                     for a,b in zip(outline,outline[1:]+outline[:1]))/2)
     return math.pi*ring.values[ring.name('outer_radius')]**2-inner
@@ -28,6 +35,7 @@ def run(context):
     try:
         from SketchedGears.internal_backend import create_internal_gear
         from SketchedGears.internal_geometry import INTERNAL_INPUT_KEYS
+        from fusion_checks.SketchedGearsSmoke.SketchedGearsSmoke import VOLUME_TOLERANCE
         app.documents.add(adsk.core.DocumentTypes.FusionDesignDocumentType)
         design = adsk.fusion.Design.cast(app.activeProduct)
         design.designType = adsk.fusion.DesignTypes.ParametricDesignType
@@ -60,7 +68,7 @@ def run(context):
             if extrude.healthState != adsk.fusion.FeatureHealthStates.HealthyFeatureHealthState:
                 raise AssertionError('Internal gear Extrude failed: '+extrude.errorOrWarningMessage)
             if extrude.bodies.count != 1 or not math.isclose(
-                    extrude.bodies.item(0).volume,expected_area(values),rel_tol=1e-5,abs_tol=1e-7):
+                    extrude.bodies.item(0).volume,expected_area(values),rel_tol=VOLUME_TOLERANCE,abs_tol=1e-7):
                 raise AssertionError('Internal gear Extrude volume does not match the annular contour.')
         app.userInterface.messageBox('Internal gear integration checks passed. The new unsaved document remains open.')
     except Exception:

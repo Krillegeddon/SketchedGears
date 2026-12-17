@@ -1,7 +1,8 @@
 """Persistent sketch-owned inputs and edit operations; never creates User Parameters."""
-from .sketch_compute import batched_sketch_compute
+from .sketch_compute import batched_sketch_compute, pinned
 from .input_expressions import is_valid_expression, evaluate_expression
 
+from contextlib import nullcontext
 import json
 import math
 
@@ -144,6 +145,11 @@ def build_edited_shape(design,sketch,metadata,values):
         if metadata.get('profile') == ARC_BELT_PROFILE:
             resolve(design,sketch,metadata['anchorToken'])
             return build_arc_belt_from_inputs([values[k] for k in ARC_BELT_INPUT_KEYS],prefix)
+    if kind == 'timing-cogwheel':
+        from .pulley_geometry import build_pulley_from_inputs, PULLEY_INPUT_KEYS, PULLEY_PROFILE
+        if metadata.get('profile') == PULLEY_PROFILE:
+            resolve(design,sketch,metadata['anchorToken'])
+            return build_pulley_from_inputs([values[k] for k in PULLEY_INPUT_KEYS],prefix)
     if kind == 'timing-distance-line':
         from .distance_geometry import distance_input_shape,DISTANCE_INPUT_KEYS
         resolve(design,sketch,metadata['lineToken'])
@@ -160,6 +166,9 @@ def build_edited_shape(design,sketch,metadata,values):
                     'internal-gear':(build_internal_gear_from_inputs,INTERNAL_INPUT_KEYS)}[kind]
     resolve(design,sketch,metadata['anchorToken'])
     return builder([values[k] for k in keys],prefix)
+
+
+PINNED_KINDS = ('spur-gear','internal-gear','timing-cogwheel')
 
 
 @batched_sketch_compute
@@ -181,8 +190,13 @@ def edit_object(design,sketch,prefix,expressions):
         parameters[key] = parameter_for(design,sketch,record)
         encoded.append(adsk.core.ValueInput.createByString(codec.encode_expression(source)))
     build_edited_shape(design,sketch,metadata,values)
-    if not design.modifyParameters(list(parameters.values()),encoded):
-        raise RuntimeError('Fusion rejected the sketch input changes; no input values were changed.')
+    # Hold a free gear centre still while Fusion re-solves (see fusion_backend:
+    # dimensions are measured from it and the solver may move it instead).
+    centre = (resolve(design,sketch,metadata['anchorToken'])
+              if metadata['kind'] in PINNED_KINDS and metadata.get('anchorToken') else None)
+    with pinned(centre) if centre is not None else nullcontext():
+        if not design.modifyParameters(list(parameters.values()),encoded):
+            raise RuntimeError('Fusion rejected the sketch input changes; no input values were changed.')
     for key,record in metadata['inputRecords'].items():
         record['expression'] = sources[key]
         record['parameter'] = parameters[key].name

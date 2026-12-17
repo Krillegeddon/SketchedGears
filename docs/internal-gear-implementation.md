@@ -1,53 +1,45 @@
-# Internal Gear — version 0.9
-
-The ring gear geometry still applies. From 0.12, Timing Belt/Timing Pulley replaces the separate old Belt feature; references below to the belt's wrapped-rack model describe the historical 0.9 implementation.
+# Internal Gear — fitted-spline construction, version 0.18.0
 
 ## Scope
 
-A rigid ring gear with internal involute teeth, created from a centre point in the active sketch. Number Of Teeth, Module, Root Fillet Radius, Pressure Angle, Backlash and Back Thickness are entered in the dialog. Pitch Diameter is displayed as information. The same six parameter fields as Belt are used, but the tooth flanks are calculated with a different model.
-
-Existing objects are not modified. The ring material is extruded between the toothed inner contour and outer circle. The centre region is also a closed profile, but is not the ring gear.
+A rigid ring gear with internal involute teeth, created from a centre point in the active sketch. Inputs: Number Of Teeth, Module, Root Fillet Radius, Pressure Angle, Backlash and Back Thickness. The ring material is extruded between the toothed inner contour and the outer circle. Ring gears from earlier versions (42 sampled lines per tooth, `ring_backend.py`) are not converted; that backend has been removed.
 
 ## Model
 
-Metric, unshifted gear. Internal lengths are in cm and angles in radians:
+Metric, unshifted. Lengths in cm, angles in radians (`internal_geometry.py`):
 
-- Pitch diameter `d = mz`, pitch radius `rp = d/2`.
-- Base circle `rb = rp cos(α)`.
-- Internal tooth tip radius `ra = rp - m`.
-- Internal root radius `rf = rp + 1.25m`.
-- Outer radius `rf + Back Thickness`.
-- Involute function `inv(φ) = tan(φ) - φ`.
-- Pressure angle at an arbitrary radius `φ(r) = acos(rb/r)`.
-- Tooth half-angle `h(r) = π/(2z) - backlash/d - inv(α) + inv(φ(r))`.
+```text
+d = m z,  rp = d/2,  rb = rp cos(alpha)
+ra = rp - m                          tip (inside)
+rf = rp + 1.2 m + 0.0508 mm          root (outside), the cogwheel's dedendum
+rS = rp + m                          top of the involute flank
+outer = rf + Back Thickness
+theta0 = pi/(2z) - b/(2d) - inv(alpha)
+phi(r) = theta0 + inv(alpha_r)       left flank polar angle from +Y
+psi(r) = theta0 + tan(alpha_r)       outward tangent direction
+```
 
-The sign before the involute function is reversed compared with an external gear. The tooth widens towards larger radii. At the pitch circle, tooth thickness is `2rp h(rp) = πm/2 - backlash`. Backlash means tooth thinning for this ring gear, not the total backlash of the gear pair.
+The tooth widens outwards, the opposite of a cogwheel tooth. `rS = rp + m` is the highest radius a standard pinion's tip reaches at nominal centre distance, so the involute covers all contact. Above `rS` a line tangent to the involute at `S` continues outwards to a root fillet that is tangent to it and to the root circle from inside: the cogwheel's closed form with `rf + f` replaced by `rf - f` (`F = cN + uD`, `u = sqrt((rf - f)^2 - c^2)`, `R = F rf/(rf - f)`). Validity: the line keeps at least `0.025 m` and `R` stays within `0.95 pi/z`; `internal_fillet_limit` finds the largest fillet by bisection (0.31 mm at 64 teeth, module 1 mm, 20°).
 
-The master sector is centred at 45° to keep coordinate dimensions positive. The left root to left tip is sampled with 12 flank segments. Six line segments approximate each root fillet and four segments the tooth tip. The right half is mirrored exactly in y=x. This gives 42 normal line segments per master sector. A native circular pattern closes the inner contour. The construction pitch circle and a normal outer circle follow module and tooth count.
+Backlash is the TOTAL circular backlash of the gear pair: the ring is thinned by `b/2` at the pitch circle, like the cogwheel, so a ring and a pinion with the same value mesh with exactly that backlash.
 
-The root fillet is a tangent circle between the root chord and the first sampled flank segment, not a tool-generated trochoid. Roots, tips and flanks are approximated with lines. This feature is not a certified manufacturing model.
+The tip must lie outside the base circle: `z > 2/(1 - cos(alpha))`, at least 34 teeth at 20° and 63 at 14.5°. Up to 128 teeth.
 
-## Limits and gear pairs
+## Sketch
 
-The implementation only accepts tooth tips outside the base circle: `rp-m > rp cos(α)`, hence `z > 2/(1-cos(α))`. At 20°, this means at least 34 teeth; at 14.5°, at least 63. There is no radial fallback extension below the base circle. The upper sketch limit is 128 teeth. Positive module, root fillet radius and back thickness are required. The dialog also rejects overly narrow tips, overlapping roots and fillets that do not fit.
+`internal_backend.py` runs the cogwheel's `_ToothBuilder` (fusion_backend.py) on this tooth. The point names, curves, dimensions and mirror are identical to the cogwheel's; see [implementation.md](implementation.md#sketch-construction-and-dimensions):
 
-This validates one object's contour, not interference in a complete gear pair. The mating gear needs the same module and pressure angle. Nominal centre distance for unshifted gears is `(d_ring - d_pinion)/2`. For example, 64 and 24 teeth with module 1 mm give a 20 mm centre distance. In contact, both rotate in the same direction when their axes are fixed.
+```text
+X --root arc (centre O)--> R --fillet arc (centre F)--> L --line--> S
+  --fitted spline S, P1..P7, Q--> Q --tip arc (centre O)--> Q'
+```
 
-[KHK's technical information](https://khkgears.net/pdf/internal-tech.pdf) explains that permissible mating gears depend on interference and tooth counts. [KHK's discussion of internal gears](https://khkgears.us/media/beqhhrye/gear-solutions_khk_internal-ring-gears-design-and-considerations.pdf) distinguishes involute, trochoid and assembly interference. Our simplified root profiles mean catalogue limits should not be interpreted as a guarantee for our model. The feature takes no mating gear reference and therefore does not automatically check these pair conditions.
+Here the spline runs inwards from `S` to `Q`, and the handle directions point along it. Per tooth: 9 curves, 31 dimensions, one construction centreline, no radius, parallel or Equal constraint. A normal outer circle with a diameter dimension bounds the ring; a construction pitch circle is kept. Metadata: kind `internal-gear`, profile `internal-involute-fitted-spline-v1`, `backlashConvention`, handle modes, master and spline tokens.
 
-## Code and persistence
+## Gear pairs
 
-- `internal_geometry.py`: Autodesk-independent mathematics and expression graph.
-- `internal_command.py`: selection, dialog, validation and command transaction.
-- `internal_backend.py`: adapter to `ring_backend.py`.
-- `ring_backend.py`: shared native creation for Belt and Internal Gear. Belt retains its model, inputs and metadata schema 6. Internal Gear uses schema 7, kind internal-gear.
-
-Six User Parameters are saved: teeth, module, fillet, pressure_angle, backlash, back_thickness. Derived calculations expand into standard dimension expressions, with two helper points for shared root calculations. Points are created in expression graph order so earlier coordinate dimensions can be reused and expressions stay short. No parameters or contour lines need to be deleted and recreated when an input changes.
+The mating gear needs the same module and pressure angle. Nominal centre distance for unshifted gears is `(d_ring - d_pinion)/2`, for example 20 mm for 64 and 24 teeth at module 1 mm. Interference between a specific pinion and the ring (involute, trochoid, assembly) is not checked; see [KHK's technical information](https://khkgears.net/pdf/internal-tech.pdf).
 
 ## Verification
 
-Local tests cover radii, wall thickness, tooth thickness at the pitch circle, correct involute direction, sector closure, self-intersections, validity limits and the same saved dimension expressions after changing all six parameters.
-
-A separate analytical contact test uses a shared line of action for a 64-tooth ring and a 24-tooth Spur Gear. It evaluates the actual flank expressions at several contact points and checks that angular changes satisfy `r_pinion Δθ_pinion = r_ring Δθ_ring`. This verifies the involutes' rolling relationship; it does not test fillet/tip collisions over a full revolution or physical printing.
-
-`tools/render_internal_preview.py` generates a visually checked SVG of the same 64/24 contours at nominal centre distance. `fusion_checks/InternalGearSmoke/` creates a new unsaved Fusion document, extrudes the ring profile and tests volume and feature status after changing the six parameters. The script is prepared but has not been run here. The native solver and preservation of the Extrude profile still need testing in Fusion.
+`tests/test_internal_geometry.py`: radii, involute points against an independent formula, tooth thickness and backlash at the pitch circle, rolling contact with a cogwheel on a common line of action, fillet tangency, handle candidates, pattern closure without crossings, expressions for all six inputs, fillet limit boundary and invalid inputs. `tests/test_internal_backend.py`: the real creator against the fake API (topology, outer circle, dimension plan, every expression against the drawn geometry, edit vs fresh). `tools/render_internal_preview.py` draws the 64/24 pair at nominal centre distance. `fusion_checks/InternalGearSmoke/` extrudes a ring and changes all six parameters; not yet run in Fusion.

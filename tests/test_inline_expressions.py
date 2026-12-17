@@ -4,13 +4,13 @@ import math
 import re
 import unittest
 
-from SketchedGears.geometry import build_tooth, build_legacy_tooth_from_inputs, InlineExpressions, INPUT_KEYS, LEGACY_INPUT_KEYS, Parameter, substitute_identifiers
+from SketchedGears.geometry import build_tooth, InlineExpressions, INPUT_KEYS, FIT_POINTS, Parameter, substitute_identifiers
 
 
 def evaluate(expression, values):
     local = re.sub(r"(\d+(?:\.\d+)?)\s+(cm|mm|rad|deg)\b", r"(\1 * \2)", expression)
-    functions = {name: getattr(math, name) for name in ("sin", "cos", "tan", "acos", "sqrt")}
-    functions.update(PI=math.pi, cm=1, mm=.1, rad=1, deg=math.pi/180, min=min, max=max)
+    functions = {name: getattr(math, name) for name in ("sin", "cos", "tan", "acos", "atan", "sqrt")}
+    functions.update(PI=math.pi, cm=1, mm=.1, rad=1, deg=math.pi/180, min=min, max=max, abs=abs)
     return eval(local.replace(";", ","), {"__builtins__": {}}, functions | values)
 
 
@@ -24,27 +24,38 @@ class InlineExpressionTests(unittest.TestCase):
             self.assertAlmostEqual(evaluate(expression,{"RockerGear_teeth":teeth,"RockerGear_module":module}),teeth*module)
 
     def formulas(self):
+        """Mimic fusion_backend: dimensions in creation order, each bound once."""
         tooth = build_tooth(10, .4, .015, "GS0001")
         inputs = [tooth.name(key) for key in INPUT_KEYS]
         compiler = InlineExpressions(tooth.parameters, inputs)
-        helpers = [(tooth.name("corner_x"), tooth.name("corner_y")),
-                   (tooth.name("root_cx"), tooth.name("root_cy"))]
-        order = {spec.name: i for i, spec in enumerate(tooth.parameters)}
+        names = []
+        for key in ("S", *FIT_POINTS, "Q", "R", "L"):
+            names.extend(tooth.left[key])
+        names += [tooth.left["X"][0], tooth.name("handle_length"), *tooth.left["Qinhalf"]]
         formulas = []
-        for pair in sorted(set(tooth.points + tooth.wedge + helpers), key=lambda p: order[p[0]]):
-            for name in pair:
+        for side in ("left", "right"):
+            for name in names:
                 formula = compiler.expression(name)
                 model_name = "d" + str(len(formulas) + 1)
                 formulas.append((name, model_name, formula))
-                compiler.bind(name, model_name)
+                if name not in compiler.references:
+                    compiler.bind(name, model_name)
         return tooth, formulas
+
+    def test_right_flank_reuses_left_flank_dimensions(self):
+        tooth, formulas = self.formulas()
+        half = len(formulas)//2
+        for (name, left, _), (same, _, formula) in zip(formulas[:half], formulas[half:]):
+            self.assertEqual(name, same)
+            self.assertEqual(formula, left)
 
     def test_formulas_recompute_after_input_changes_without_regeneration(self):
         initial, formulas = self.formulas()
         # Reuse the SAME formulas at every value. No recompute callbacks or
         # regenerating formula strings to bake in the new input values.
         for z, module, fillet, degrees, backlash in ((8,.1,.004,14.5,.005), (10,.1,.015,20,.01), (15,.2,.03,25,.02),
-                                  (40,.1,.004,30,.005), (42,.1,.004,20,0), (128,.1,.004,14.5,.002)):
+                                  (40,.1,.004,30,.005), (42,.1,.004,20,0), (60,.1,.038,20,0),
+                                  (128,.1,.004,14.5,.002)):
             angle = math.radians(degrees)
             expected = build_tooth(z, module, fillet, initial.prefix, pressure_angle=angle, backlash=backlash)
             values = {initial.name(key): value for key, value in zip(INPUT_KEYS, (z,module,fillet,angle,backlash))}
@@ -72,44 +83,6 @@ class InlineExpressionTests(unittest.TestCase):
         formula = compiler.expression("x", expand_self=True)
         self.assertNotIn("d9", formula)
         self.assertAlmostEqual(evaluate(formula, {"pitch": 4}), math.sqrt(2))
-
-    def test_legacy_dimension_rewrites_remain_acyclic_and_parametric(self):
-        tooth = build_legacy_tooth_from_inputs((10,4,.015),"GS0001")
-        # Old gears have only the original three editable inputs; the extra
-        # definitions are expanded as fixed default constants during conversion.
-        compiler = InlineExpressions(tooth.parameters, [tooth.name(key) for key in LEGACY_INPUT_KEYS])
-        coordinates = list(dict.fromkeys(name for pair in tooth.points+tooth.wedge for name in pair))
-        names = {name: f"d{i+1}" for i, name in enumerate(coordinates)}
-        for name, model in names.items():
-            compiler.bind(name, model)
-        formulas = {}
-        for name in (tooth.name("corner_x"), tooth.name("corner_y"),
-                     tooth.name("root_cx"), tooth.name("root_cy")):
-            model = "d" + str(len(names)+1)
-            names[name] = model
-            formulas[model] = compiler.expression(name)
-            compiler.bind(name, model)
-        for name in coordinates:
-            formulas[names[name]] = compiler.expression(name, expand_self=True)
-
-        for z, pitch, fillet in ((8,3,.004), (15,4,.015), (64,5,.004)):
-            expected = build_legacy_tooth_from_inputs((z,pitch,fillet),tooth.prefix)
-            values = {tooth.name(key): value for key, value in zip(LEGACY_INPUT_KEYS,(z,pitch,fillet))}
-            visiting = set()
-
-            def resolve(model):
-                if model in values:
-                    return values[model]
-                self.assertNotIn(model, visiting, "Migration introduced a circular dependency")
-                visiting.add(model)
-                for dependency in set(re.findall(r"\bd\d+\b", formulas[model])):
-                    resolve(dependency)
-                values[model] = evaluate(formulas[model], values)
-                visiting.remove(model)
-                return values[model]
-
-            for name, model in names.items():
-                self.assertAlmostEqual(resolve(model), expected.values[name], places=11)
 
     def test_identifiers_are_not_replaced_as_substrings(self):
         compiler = InlineExpressions([Parameter("a", "", "2"),

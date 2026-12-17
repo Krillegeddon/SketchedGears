@@ -12,7 +12,7 @@ from .fusion_backend import next_prefix
 from .internal_backend import create_internal_gear
 from .geometry import MAX_TEETH
 from .internal_geometry import MIN_INTERNAL_TEETH as MIN_TEETH
-from .internal_geometry import build_internal_gear_from_inputs
+from .internal_geometry import build_internal_gear_from_inputs, minimum_teeth
 
 
 
@@ -46,14 +46,14 @@ class Session:
         self.backlash = inputs.addValueInput("backlash", "Backlash", "mm", adsk.core.ValueInput.createByString("0 mm"))
         self.back_thickness = inputs.addValueInput("back_thickness", "Back Thickness", "mm", adsk.core.ValueInput.createByString("2 mm"))
         self.back_thickness.tooltip = "Radial material thickness outside the tooth roots. Not the extrusion width."
-        inputs.addTextBoxCommandInput("fixed", "", "Internal involute · No profile shift\nMatch Module and Pressure Angle to the pinion.", 3, True)
+        inputs.addTextBoxCommandInput("fixed", "", "Internal involute · No profile shift · Fitted spline flanks\nMatch Module and Pressure Angle to the pinion.", 3, True)
         self.status = inputs.addTextBoxCommandInput("status", "", "", 3, True)
         self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Inputs are stored in this sketch. Edit via Edit Object."
         self.module.tooltip = "Metric module in mm. Pitch Diameter = Module × Number Of Teeth. Expressions may reference a shared module parameter."
         self.pitch_info.tooltip = "Calculated reference diameter. Controlled by Module and Number Of Teeth."
-        self.fillet.tooltip = "Positive sampled tangent root radius. Must fit the adjoining root and involute segments."
+        self.fillet.tooltip = "Exact radius of the tangent root fillet arc between the root circle and the flank. The dialog shows the largest radius that fits."
         self.pressure.tooltip = "Greater than 0° and less than 45°. Must leave a valid tooth tip and root for this tooth count."
-        self.backlash.tooltip = "Tooth thickness reduction along the pitch circle for THIS internal gear, shared equally between both flanks. Not the total allowance for a gear pair. Zero or greater."
+        self.backlash.tooltip = "TOTAL circular backlash of the gear pair: this internal gear is thinned by half of it, like a Cogwheel. Use the same value on the pinion. Zero or greater."
         _connect(command.activate, Activate(self), self.handlers)
         _connect(command.preSelect, PreSelect(self), self.handlers)
         _connect(command.validateInputs, Validate(self), self.handlers)
@@ -122,7 +122,10 @@ class Validate(adsk.core.ValidateInputsEventHandler):
                     s.pitch_info.text = f"{diameter*10:.6g} mm"
             _, values, _, tooth = self.session.read()
             limit = tooth.values[tooth.name("fillet_limit")] * 10
-            self.session.status.text = f"Root fillet must be below {limit:.4g} mm.\nTip must be outside base circle (at least 34 teeth at 20°).\nMating-pinion interference is not checked."
+            minimum = minimum_teeth(values[3])
+            self.session.status.text = (f"Root fillet must be below {limit:.4g} mm.\n"
+                                        f"Tip outside the base circle: at least {minimum} teeth at this pressure angle.\n"
+                                        "Mating-pinion interference is not checked.")
             args.areInputsValid = True
         except ValueError as error:
             self.session.status.text = str(error)

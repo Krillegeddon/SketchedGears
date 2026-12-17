@@ -27,13 +27,44 @@ The native driving constraints are: Vertical on the first guide; Equal on the fi
 
 New profile ID: `half-pitch-circular-arcs-v1`. Four source-curve tokens are stored for native diagnostic identity checks. One flank retains the master-tooth attribute used for belt-ring recognition; all four contour curves are selectable by Edit Object. The existing Extrude intent/rebinding fingerprint now includes Flank Angle. No new update listener or geometry-redrawing callback was introduced.
 
-**Scope:** only new Timing Belts use this construction. The sampled `belt_geometry.py` remains for old saved-object validation, legacy diagnostics and the unchanged Timing Pulley. The old exact sampled belt/pulley complementarity described below does not apply to the new half-pitch belt. A matching pulley update and physical fit verification are separate work. There is no automatic conversion of older belt sketches.
+**Scope:** only new Timing Belts use this construction. The sampled `belt_geometry.py` remains for old saved-object validation and legacy diagnostics. The matching Timing Pulley (0.17) is described in the next section. Physical fit is unverified. There is no automatic conversion of older belt or pulley sketches.
 
 **Verification:** 181 local tests pass, including native API-boundary calls, angle-field switching/editing, persisted driver expressions and profile-recovery fingerprints. Mathematical checks cover every integer count 8–512 and enforce the short flank, correct angle/radii and closed sector seam. These are not Fusion solver tests. `fusion_checks/BeltSmoke/` checks a free centre, four-curve pattern counts, retained source/Extrude identity and exact volume through the user's tested counts up to 285, plus all five input changes. It records the native result before invoking the existing recovery. Fusion execution and physical printing have not been performed here.
 
-## Previous sampled timing family (0.12–0.14)
+## Timing Pulley — half tooth, mirrored and patterned, version 0.17.0
 
-The remainder documents the old belt model and the Timing Pulley that still uses it.
+Profile ID `half-pitch-straight-groove-v1`. Math in `pulley_geometry.py`, sketch in `timing_backend.py` (`_PulleyBuilder`, a subclass of the cogwheel's `_ToothBuilder`).
+
+**Bending model.** As before, the belt's backing midline keeps its length. A belt point at arc length `x` along the midline and depth `u` below it lands at angle `x/rp` and radius `rp - u` on a pulley with `rp = z*m/2`. The pulley's grooves are the belt's teeth under this mapping.
+
+**Belt tooth seen along the midline.** The arc belt's tooth root spans half a pitch: `x = ±p/4` at depth `t/2`. Its tip depends on the belt's own print radius: with flank angle `phi` the straight (rack) belt has tip half-width `b = p/4 - h*tan(phi)` at depth `t/2 + h`, and a belt printed with N teeth is narrower (for 5 mm pitch, h = 1.2 mm, 20°, N = 64: 0.788 mm against 0.813 mm). The pulley uses the straight belt, the widest tip any belt of these inputs has, so it needs no belt tooth count.
+
+**Pulley tooth.** One pulley tooth (the land between two grooves) points along +Y. With clearance `c`, `rl = rp - t/2 - c` and `rg = rl - h`:
+
+```text
+A  land corner:   radius rl, angle pi/z - (p/4 + c)/rp = pi/(2z) - c/rp  from +Y
+B  floor corner:  radius rg, angle pi/z - (b + c)/rp                     from +Y
+G  groove middle: radius rg, angle pi/z                                  from +Y
+```
+
+Left half: groove floor arc `G → B` (centre O), straight flank `B → A`, land arc `A → K` over the top. Straight flanks are exact at the corners. Bent around the pulley, the belt's straight flank stays on the groove side of the line `AB` (to about 1e-14 cm in the tests), so the belt never overlaps the pulley at zero clearance. Positive `c` lowers land and floor radially and widens the groove by `c` per side along the pitch line; pitch diameter is unchanged.
+
+**Sketch.** As for the cogwheel: arcs are created from coordinates and joined with one coincident per joint; nothing has two nearby solutions.
+
+| Entity | Left half | Right half |
+|---|---|---|
+| `B` | horizontal + vertical | symmetric about the centreline |
+| `A` | horizontal + vertical | horizontal, reusing the left dimension (the land arc fixes its height) |
+| `G` | horizontal only (the floor arc's radius comes from `B`) | horizontal, reusing the left dimension |
+| Centreline `O–K` | construction, vertical, `K` on the land arc | |
+
+Seed of the pattern: left floor arc, left flank, land arc, right flank, right floor arc (5 curves). 7 dimensions, 1 symmetry, 7 coincidents. Six sketch-owned inputs: teeth, clearance, module (UI Pitch / PI), thickness (belt backing), tooth_height and flank_angle. Five legacy inputs get the belt's default 20°. Old pulleys keep their sampled profile; Edit Object still edits them with the old builder.
+
+**Verification.** `tests/test_pulley_geometry.py`: radii and corner angles, bent belts (N 20–512, flank angle 0–30°) against pulleys (z 8–200) without overlap, clearance, pattern closure without crossings, exact area, expressions. `tests/test_pulley_backend.py`: the real creator against the fake API (dimension plan, every expression against the drawn geometry, edit vs fresh). Native: `fusion_checks/TimingSmoke/` (volumes against `pulley_area`) and `fusion_checks/ProjectedCenterSmoke/`. Not yet run in Fusion.
+
+## Previous sampled timing family (0.12–0.16)
+
+The remainder documents the old belt model and the old sampled Timing Pulley.
 
 
 The timing UI now accepts **Pitch** directly (default **5 mm**) for belts and pulleys. The editor displays pitch for existing timing objects as well. The internal geometry and stored module values described below remain module-based: `module = pitch / PI`. User expressions are converted at the UI boundary and remain linked. Standard gear/rack/internal-gear Module fields are unchanged.

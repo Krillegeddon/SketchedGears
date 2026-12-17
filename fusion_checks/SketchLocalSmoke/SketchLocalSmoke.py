@@ -23,7 +23,7 @@ def run(context):
         from SketchedGears.belt_backend import create_belt
         from SketchedGears.internal_backend import create_internal_gear
         from SketchedGears.sketch_storage import load_object,read_inputs,edit_object
-        from fusion_checks.SketchedGearsSmoke.SketchedGearsSmoke import expected_volume
+        from fusion_checks.SketchedGearsSmoke.SketchedGearsSmoke import expected_volume, VOLUME_TOLERANCE
         from fusion_checks.BeltSmoke.BeltSmoke import expected_area as belt_area
         from fusion_checks.InternalGearSmoke.InternalGearSmoke import expected_area as ring_area
         from fusion_checks.RackSmoke.RackSmoke import expected_volume as rack_volume
@@ -92,7 +92,8 @@ def run(context):
                     expected = belt_area(values)
                 else:
                     expected = ring_area(values)
-                if not math.isclose(extrude.bodies.item(0).volume,expected,rel_tol=1e-5,abs_tol=1e-7):
+                tolerance = VOLUME_TOLERANCE if kind == 'spur-gear' else 1e-5
+                if not math.isclose(extrude.bodies.item(0).volume,expected,rel_tol=tolerance,abs_tol=1e-7):
                     raise AssertionError('Unexpected volume after local edit: '+kind)
                 current,_ = read_inputs(design,sketch,load_object(sketch,prefix))
                 for key,value in zip(keys,values):

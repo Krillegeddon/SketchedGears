@@ -43,3 +43,28 @@ def batched_sketch_compute(operation):
         with deferred_sketch_compute(design, sketch):
             return operation(design, sketch, *args, **kwargs)
     return run
+
+
+@contextmanager
+def pinned(point):
+    """Hold a free centre point still while a tooth is built.
+
+    Every dimension is measured from the centre. Left free, Fusion's solver may
+    move the centre instead of the point being dimensioned (seen in 0.18.0: about
+    0.1 mm). Fully determined points follow rigidly, but points with one free
+    coordinate (Q', L') stay behind: Q' then no longer reaches the tip arc and
+    L' can jump to its other solution. A point that is already fixed or
+    constrained is left as it is.
+    """
+    pin = False
+    try:
+        if not point.isFixed and not point.isFullyConstrained:
+            point.isFixed = True
+            pin = True
+    except Exception:
+        pin = False
+    try:
+        yield
+    finally:
+        if pin:
+            point.isFixed = False

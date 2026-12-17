@@ -11,7 +11,7 @@ class NamingTests(unittest.TestCase):
         inputs = [tooth.name(key) for key in INPUT_KEYS]
         self.assertEqual(inputs, ["RockerGear_teeth", "RockerGear_module", "RockerGear_fillet",
                                   "RockerGear_pressure_angle", "RockerGear_backlash"])
-        formula = InlineExpressions(tooth.parameters,inputs).expression(tooth.name("flank1_x"))
+        formula = InlineExpressions(tooth.parameters,inputs).expression(tooth.name("P1_x"))
         self.assertIn("RockerGear_teeth",formula)
         self.assertIn("RockerGear_module",formula)
         self.assertNotIn("RockerGear_pitch",formula)

@@ -1,6 +1,66 @@
 # Handoff: SketchedGears, version 1 feature scope
 
-Updated for version 0.15.0. Read this first in a new session, then read the code for the feature to be changed.
+Updated for version 0.18.0. Read this first in a new session, then read the code for the feature to be changed.
+
+## Unique fillet constraints, pinned edits, 0.18.3 (2026-12-17)
+
+Edit Object on a cogwheel (24 → 12 teeth, m1, f 0.15 mm) drew the fillets the long way round. L had a vertical dimension only, and its second solution on the fillet circle lies about 2f away. A large re-solve jumped to it. Fix:
+- R and L are now located (left x/y, right symmetric). F gets a single coordinate: it lies on the perpendicular bisector of RL, and that coordinate cuts the bisector once.
+- The coordinate is set per tooth type by `fillet_centre_horizontal`: cogwheel x (chord RL at about 125–145°), internal gear y (about −150°). It is fixed, not chosen per value set, so an edited gear keeps the same dimension kinds as a fresh one.
+- `edit_object` also pins a free centre during `modifyParameters` for spur, internal and timing cogwheels.
+- `pinned` moved to `sketch_compute.py`.
+
+Native retest pending: Edit Object with a large change, User Parameters changes.
+
+## Centre pinned during the build, 0.18.2 (2026-12-17)
+
+The 0.18.1 diagnosis (12 teeth, module 0.5 mm, fillet 0.01 mm, backlash 0.01 mm) showed the real cause of "tip arc to left Q: failed to solve". It also fails without deferred compute. The free centre point drifted about 0.1 mm during the build: Fusion's solver moved it instead of the point being dimensioned. Fully determined points followed rigidly. Q' (x dimension only) stayed 0.035 mm low, so the tip arc could not close. L' (y dimension only) jumped to its other solution on the fillet circle, which with a 0.01 mm fillet is only 0.02 mm away. Fixes:
+- `pinned(center)` sets `isFixed` on a free, not fully constrained centre point during build and pattern, for cogwheel, internal gear and pulley.
+- The right tangent handles are added after the tip arc, because a handle-end symmetry pulls on its fit point and Q' is fully determined only once the arc closes.
+
+## Cogwheel self-diagnosis, 0.18.1 (2026-12-17)
+
+Open: Cogwheel fails natively at the dialog defaults (24 teeth, module 1 mm, fillet 0.15 mm, 20°, backlash 0) with "tip arc to left Q: failed to solve", while 12 teeth / module 2 mm works. Timing Pulley, Internal Gear (same `_ToothBuilder.build()`) and Timing Belt work natively. When a Cogwheel build fails, `SketchedGears/cogwheel_diagnostics.py` now rebuilds the gear in temporary sketches (undeferred full build; undeferred, stopped before the failing step; deferred, stopped before the reported step). It records point positions against computed ones and every driven dimension (computed against the value Fusion evaluated), and writes `%TEMP%/SketchedGears-cogwheel-diagnosis.json`.
+
+## Internal Gear redrawn like the cogwheel, 0.18.0 (2026-12-16)
+
+User confirmed the 0.17 pulley in Fusion ("ser jättebra ut") and asked to convert Internal Gear (originally vibe-coded by Codex: 42 sampled lines per tooth through ring_backend). New internal_geometry.build_internal_gear produces the cogwheel's point names (X R F L S P1..P7 Q + handle ends), so internal_backend runs fusion_backend._ToothBuilder unchanged (title "Internal Gear") plus an outer circle. Tip rp−m, root rp+1.2m+0.0508 mm (cogwheel dedendum), involute from tip to rS = rp+m, tangent line + fillet (|OF| = rf−f) above. Backlash now total pair (b/2 per gear). ring_backend.py removed. tooth_outline handles both via `involute_sign`. Found and fixed: SketchedGearsSmoke/expected_volume and tools/render_preview patterned tooth_outline counter-clockwise, which zigzags (expected volume ≈56 % of the real one); the next tooth lies clockwise. Native test pending: InternalGearSmoke.
+
+## Timing Pulley redrawn like the cogwheel, 0.17.0 (2026-12-16)
+
+User confirmed 0.16.5 cogwheels survive module/teeth changes and look right. Rack and Timing Belt stay as they are (already simple sketches). The Timing Pulley still drew the old sampled trapezoid (0.53·p width, 20 lines per period) that no longer matched the 0.15 arc belt. New `pulley_geometry.py` + `timing_backend._PulleyBuilder`: three points per half tooth (A land corner, B floor corner, G groove middle), mirrored by symmetry, patterned; groove = straight belt tooth bent around the pulley (root p/4 + c per side along the pitch line, floor p/4 − h·tan(phi) + c). New input Flank Angle (6 inputs). 5 curves, 7 dimensions per tooth. Old pulleys still edit through the legacy builder (profile check in sketch_storage). Native test pending: TimingSmoke, ProjectedCenterSmoke.
+
+## Unambiguous tooth constraints, 0.16.5 (2026-12-16)
+
+User changed User Parameters on a 0.16.4 gear (module 2→1 mm, teeth 12→19): "Compute Failed … Equal … d123". A tiny fillet survived the module change. Cause: constraints with two solutions (fillet radius dim + endpoints, S handle parallel + aligned length, Equal fillets/handles across flanks). 0.16.5: fillet arc created around F (addByCenterStartSweep); F and R x/y (right: symmetry), L vertical only (right reuses it); arc ends are R and L directly; S handle free end x/y like Q (candidates S/Q + outhalf/inhalf/outfull/infull, `HANDLE_ENDS`, `HANDLE_POINTS`); no radius/aligned/parallel/Equal. 31 dimensions, 7 coincidents per tooth. Metadata gains `startHandle`. Native retest of module/teeth changes pending.
+
+## SpurGear root depth, 0.16.4 (2026-12-16)
+
+User confirmed 0.16.3 matches Fusion's SpurGear "spot on" except the root. User wants as large a root diameter as possible (shaft room) and chose SpurGear's dedendum 1.2·m + 0.0508 mm for now (DEDENDUM_FACTOR/DEDENDUM_EXTRA in geometry.py); a selectable convention may come later. Note: larger root than ISO only for m > 1.016 mm.
+
+## Seven fit points and SpurGear comparison, 0.16.3 (2026-12-16)
+
+User confirmed 0.16.2 works natively ("Nu jävlar!"). Requested 7 involute fit points instead of 3: FIT_POINTS = P1..P7 (renamed from A, B, C because F is the fillet centre), radii k/8, handle length (12/13)·(ra−rS)/8 (user's 3/13 per 4 segments, scaled per segment; to verify visually). 29 dimensions per tooth.
+
+User compared with Fusion's shipped SpurGear add-in and saw a different root circle; asked for an explanation only, NO change. SpurGear (AddInSamples/SpurGear/SpurGear.py): dedendum = 1.2/P + 0.002 in with P in teeth/cm, i.e. 1.2·m + 0.0508 mm (the 1.25/P and 1.157/P branches are effectively unreachable because of unit mix-ups); ours is ISO 1.25·m. Equal at m≈1.016 mm; SpurGear's root is shallower above that, deeper below. SpurGear draws no root arc: teeth are extruded onto a root-diameter cylinder, involute from the base circle with 15 fit points and no handles, radial line below the base circle, root fillet as a 3D fillet feature (default 1/16 in = 1.5875 mm, limit 0.4·base-circle tooth thickness). Backlash: b/(4·rp) per flank = b/2 per gear, same as ours.
+
+## Cogwheel right half mirrored, 0.16.2 (2026-12-16)
+
+User saw the right root fillet come out crooked in 0.16.0 (free centre point) and suggested drawing half a tooth and mirroring. Likely cause of the crooked fillet: 3-point arc given existing SketchPoints in clockwise order on the right flank (already changed in 0.16.1). Implemented the mirror as Fusion's Mirror does it: one vertical construction centreline O–K (K on the tip arc), addSymmetry for R, L, S, A, B, C and the Q handle end, addEqual for fillet arcs and S handles, parallel S' handle. X' and Q' keep one horizontal dimension each (symmetry would be redundant on arcs around O). 21 dimensions per tooth. Native verification pending.
+
+## Cogwheel over-constraint, 0.16.1 (2026-12-16)
+
+First native run: Fusion reported VCS_SKETCH_OVER_CONSTRAINTS. Creation runs with deferred compute, so the culprit step is unknown. Most likely cause fixed blind: arcs were created with existing SketchPoints as ends AND then given coincident constraints (possible duplicates). Arcs are now created from Point3D only; each joint gets exactly one coincident, skipping already-joined points. Every construction step is named; API errors now read "Cogwheel — <step>: ...". `fusion_checks/CogwheelStepProbe/` builds undeferred and bisects to the first unhealthy step; result in a message box, Text Commands and OS-temp `SketchedGears-cogwheel-probe.json`. User clue: a free centre point works, the sketch ORIGIN fails. Explanation: addByCenterStartSweep with the fixed origin as centre makes Fusion create its own centre point with an implicit coincident; 0.16.0 then added another. Arcs now get a Point3D centre and one explicit coincident to the selected point. Probe and SketchedGearsSmoke now use sketch.originPoint. Native confirmation pending.
+
+## Cogwheel redrawn with arcs, line and fitted spline, version 0.16.0
+
+User and ChatGPT/Claude designed a new cogwheel tooth (docs/spline-tooth-sketch.md, point map docs/spline-tooth-points.svg). Implemented in `geometry.py` (`build_tooth`, `tooth_outline`, `fillet_limit`) and `fusion_backend.py` (`_ToothBuilder`). Per flank: root arc X→R, tangent fillet arc R→L (radius dimension = fillet input), line L→S, fitted spline S→A→B→C→Q; one tip arc Q'→Q. Right flank drawn explicitly mirrored (no Fusion mirror), reusing left dimension parameters; then CircularPatternConstraint. No sector lines; pitch circle kept. 9 curves / 37 dimensions per tooth.
+
+Spec corrections, agreed with the user: psi(r) = theta0 − tan(alpha_r) (the draft subtracted alpha twice); rS = max(rb, sqrt(rf²+2rf·f)+0.05m); non-redundant dimension plan (X and Q' horizontal only, F undimensioned); handle at Q dimensioned on its far end, adapting to centred vs one-sided handles (`tipHandle` metadata). Backlash is now TOTAL pair backlash (b/2 per gear) for Cogwheel only; Rack/Internal Gear unchanged.
+
+User said no backward compatibility is needed (plugin under development): removed `build_legacy_tooth_from_inputs`, `compact_sketch_parameters`, `tools/SketchedGearsCleanup/`. Line-based helpers `_round_root`, FLANK/TIP/FILLET_SEGMENTS stay in geometry.py for the internal gear. User plans to convert rack, belts, pulley and internal gear the same way later, one at a time.
+
+Local: 193 tests pass, including `tests/test_cogwheel_backend.py` (real creator against a fake API; every dimension expression re-evaluated against the drawn geometry, edits compared with fresh gears). NOT run in Fusion. Unverified natively: SketchPoint as start of addByCenterStartSweep, handle geometry (centred/one-sided) and whether parallel + length dimension survive parameter changes, patterning splines with active handles, handle reading while compute is deferred, `min()`/`atan()` in expressions. Run `fusion_checks/SketchedGearsSmoke/` first: it reports curve counts, fully-constrained status, tip handle mode and spline-vs-involute deviation per case.
 
 ## Fusion Timing Belt simplified, version 0.15.0
 

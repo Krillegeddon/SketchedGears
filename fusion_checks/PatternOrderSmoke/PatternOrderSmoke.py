@@ -19,7 +19,7 @@ import adsk.fusion
 
 def helpers():
     packages = {name.rsplit('.', 1)[0] for name in sys.modules
-                if name.endswith('.ring_backend')}
+                if name.endswith('.belt_geometry')}
     if len(packages) == 1:
         package = packages.pop()
         return tuple(importlib.import_module(package+'.'+name) for name in
@@ -34,7 +34,7 @@ def helpers():
 
 
 def master(sketch, center, shape, compiler):
-    # Deliberately mirror ring_backend's native coordinate graph, including
+    # Deliberately mirror the former ring_backend's native coordinate graph, including
     # bound dimensions, without attaching metadata that enables recovery.
     points = {}
     origin = center.geometry

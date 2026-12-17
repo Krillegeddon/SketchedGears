@@ -4,81 +4,89 @@
 
 - `SketchedGears/SketchedGears.py`: add-in lifecycle, Sketch Create button, preselection, dialog, validation and command transaction.
 - `SketchedGears/geometry.py`: standalone mathematics, a local expression network and expansion into inline expressions. No Autodesk imports.
-- `SketchedGears/fusion_backend.py`: User Parameters, driving sketch dimensions, lines, construction geometry, CircularPatternConstraint and metadata.
+- `SketchedGears/fusion_backend.py`: driving sketch dimensions, root/fillet/tip arcs, flank lines, fitted splines with dimensioned tangent handles, CircularPatternConstraint and metadata.
 - `SketchedGears/naming.py`: automatic unused internal prefixes and backend prefix validation. Since 0.14.4, user dialogs have no Name field; prefixes are used only for identity, native dimensions and metadata.
 - `SketchedGears/rack_geometry.py`: rack profile, direction from three references and purely mathematical validation.
 - `SketchedGears/rack_backend.py`: pitch-line attachment, lines with directed coordinate dimensions, measured backing height and RectangularPatternConstraint.
 - `SketchedGears/rack_command.py`: separate Rack dialog and command lifecycle in the same add-in. The existing command is now called Cogwheel but retains its internal command ID.
 - `tests/test_geometry.py`: local analytical and contour tests.
+- `tests/test_cogwheel_backend.py`: runs the real cogwheel creator against a fake API boundary and checks every dimension expression against the drawn geometry.
 - `fusion_checks/SketchedGearsSmoke/`: integration test to run in Fusion, not a simulated API test.
 - `fusion_checks/RackSmoke/`: separate native rack/Extrude test with horizontal, vertical and rotated references.
 - `tools/render_preview.py`: regenerates the documentation SVG from the same mathematical model.
-- `tools/SketchedGearsCleanup/`: separate Fusion script for converting old gear parameter links without recreating the contour.
 
 ## Mathematics
 
-For tooth count `z`, module `m`, pressure angle `alpha` (default 20°) and backlash/tooth thinning `b` (default 0):
+The full specification, with a point map, is [spline-tooth-sketch.md](spline-tooth-sketch.md). For tooth count `z`, module `m`, pressure angle `alpha` (default 20°), backlash `b` (default 0) and root fillet radius `f`:
 
 ```text
 d  = m * z                  pitch diameter, calculated information
 rp = d / 2                  pitch radius
 rb = rp * cos(alpha)        base circle radius
 ra = rp + m                 tip radius
-rf = rp - 1.25*m            root radius
-beta = 2*pi / z             sector angle
+rf = rp - (1.2*m + 0.0508 mm)  root radius, as Fusion's SpurGear add-in (AGMA fine pitch)
 inv(a) = tan(a) - a         a in radians
 
-alpha_r = acos(rb / r)
-half_tooth_angle(r) = pi/(2*z) - b/d + inv(alpha) - inv(alpha_r)
+theta0   = pi/(2*z) - b/(2*d) + inv(alpha)     half-tooth angle at the base circle
+alpha_r  = acos(rb / r)
+phi(r)   = theta0 - inv(alpha_r)               polar angle of the flank, from the tooth centreline
+psi(r)   = theta0 - tan(alpha_r)               direction of the involute tangent at r
 ```
 
-The analytical involute exists for `r >= rb`. The sampling interval is `max(rb, rf)` to `ra`. At the pitch circle, tooth thickness as arc length is `pi*m/2 - b`. Subtracting `b/d` from the half-angle rotates both flanks equally towards the tooth centreline. `b` is tooth thinning for one gear; at nominal centre distance, the gears' contributions add to the pair's circular backlash. No profile shift is used. [KHK on backlash and tooth thinning](https://khkgears.us/media/1n2lxhd5/gear-solutions_khk_a-primer-on-backlash-and-its-purpose-in-gear-designs.pdf).
+**Backlash is the total circular backlash of a gear pair.** Each gear is thinned by `b/2` at the pitch circle (tooth thickness `pi*m/2 - b/2`), so two gears created with the same value mesh with exactly `b` at nominal centre distance. Rack and Internal Gear still thin by `b` per object; they will be converted separately. [KHK on backlash and tooth thinning](https://khkgears.us/media/1n2lxhd5/gear-solutions_khk_a-primer-on-backlash-and-its-purpose-in-gear-designs.pdf).
 
-Validation requires `0 < alpha < 45°`, `b >= 0`, a positive half-angle at the tooth tip and a root half-angle between 0 and `pi/z`. This prevents a collapsed tooth tip and a root outside its sector. It does not replace interference or strength analysis. The undercut risk indicator uses the idealized limit `z < 2/sin(alpha)^2` and therefore adapts to pressure angle.
-
-The tooth centre direction is 45° relative to the sketch x-axis. This keeps all x and y distances from the centre positive for supported tooth counts. Each contour point receives a horizontal and vertical driving dimension to the selected centre point. The point can therefore remain movable without copying its placement into separate parameters.
-
-The master contour starts on one sector boundary at the root radius, passes through the root fillet, flank, tooth tip, mirrored flank and root fillet, and ends on the other sector boundary. Reflection in `y=x` provides symmetry. The pattern rotates this open contour `z` times through 360°. One instance's endpoint mathematically coincides with the next instance's start point. Construction lines do not close the master contour and must not be extruded or patterned.
-
-## Root fillet
-
-The supported range is **8–128 teeth**. Local contour tests cover the entire range, and full patterns are tested specifically for 8, 10 and 24 teeth. At low tooth counts, the simplified root transition below is retained. Tool-generated undercut, profile shift and interference analysis against a mating gear are not included. Thus, 8 and 10 teeth can be generated as closed sketch contours, but gear-pair operation must be assessed separately. See [KHK on low tooth counts and undercut](https://khkgears.us/media/e5hdctid/gear-solutions_khk_addendum-modification-and-undercut.pdf).
-
-For the root polygon corner `B`, preceding point `A` and following point `C`:
+The tooth centreline is the +Y axis. Per flank the contour is:
 
 ```text
-u = normalize(A-B)
-v = normalize(C-B)
-theta = acos(dot(u,v))
-trim = filletRadius / tan(theta/2)
-circleCenter = B + normalize(u+v) * filletRadius / sin(theta/2)
-tangentStart = B + u*trim
-tangentEnd = B + v*trim
+X --root arc (centre O)--> R --fillet arc (centre F, radius f)--> L --line--> S
+S --fitted spline through P1..P7--> Q --tip arc (centre O, over the centreline)--> Q'
 ```
 
-Points between the tangent points are calculated along the circle's short arc using sine interpolation. Six line segments approximate the arc. To prevent the fillet from consuming neighbouring segments:
+- `X` is the middle of the tooth space on the root circle (angle `pi/z`).
+- `rS = max(rb, sqrt(rf^2 + 2*rf*f) + 0.05*m)`. Normally `rS = rb` and line `LS` is radial. When the root fillet would reach the base circle (large z or large f), `S` moves up the involute and `LS` follows the involute tangent at `S`, so the spline joins it tangentially.
+- `R`, `F`, `L`: closed-form tangent fillet (no iteration), tangent to the root circle at `R` and to line `LS` at `L`.
+- Seven fit points `P1..P7` at `rS + (ra - rS)*k/8` on the involute (`FIT_POINTS` in geometry.py); `Q` on the tip circle.
+- Both spline end handles are 12/13 of one spline segment: `(12/13)*(ra - rS)/8`. With the spec's 4 segments this is the user's `(3/13)*(ra - rS)`. At `S` the handle is parallel to line `LS`; at `Q` it follows `psi(ra)`. The fit points have free handles.
 
-```text
-0 < filletRadius < 0.9 * min(length(A-B), length(C-B)) * tan(theta/2)
-```
+The right flank is the mirror image (`x' = -x`), locked like Fusion's Mirror command does it: symmetry constraints about a vertical construction centreline from the centre to `K` on the tip arc.
 
-This rounds the sampled contour. It is not an exact involute-to-trochoid transition. More sampling points are not a free change: they increase solver load and may affect the available fillet radius as the first flank chord becomes shorter.
+Validation requires `0 < alpha < 45°`, `b >= 0`, positive tip thickness, and that the fillet fits: `angle(R) <= 0.95*pi/z` and `|LS| >= 0.025*m`. The largest valid fillet is found by bisection and reported in the dialog. The undercut risk indicator uses the idealized limit `z < 2/sin(alpha)^2`. Below the base circle the flank is the line `LS`, not a generated trochoid.
+
+## Sketch construction and dimensions
+
+Only the left flank is dimensioned, with unsigned horizontal/vertical distance dimensions to the selected centre point. The right flank is mirrored with constraints. Nothing is redundant:
+
+| Entity | Left flank | Right flank |
+|---|---|---|
+| `S`, `P1..P7`, fillet arc ends `R` and `L` | horizontal + vertical | symmetric to the left point about the centreline |
+| Fillet centre `F` | horizontal only (internal gear: vertical only). `F` lies on the perpendicular bisector of `RL`, which that coordinate cuts exactly once | same coordinate, reusing the left dimension |
+| `X` (root arc end) | horizontal only: the root arc's radius comes from `R` | horizontal, reusing the left dimension (a symmetry would be redundant on an arc around the centre) |
+| `Q` | horizontal + vertical | `Q'` horizontal, reusing the left dimension (the tip arc fixes its height) |
+| Fillet arc | created around `F`; its own end points are `R` and `L` | same |
+| Handles at `S` and `Q` | horizontal + vertical on the dimensioned free end | that end symmetric to the left one |
+
+Since 0.18.3, none of the near points has a second solution. Before that, `L` had a vertical dimension only, which left a second solution on the fillet circle only about 2·fillet away. After a large edit (Edit Object, from 24 to 12 teeth) Fusion landed on it and drew the fillet the long way round. `X` and `Q'` still have a mirror solution, but it lies across the tooth, millimetres away. During creation and Edit Object a free centre point is fixed temporarily (`sketch_compute.pinned`). Otherwise the solver may move the centre instead of the point being dimensioned; this was seen in 0.18.0.
+| Centreline `O–K` | construction, vertical, `K` on the tip arc | |
+
+No constraint has two solutions (0.16.5): a radius dimension plus two end points, a parallel handle plus a length, and Equal between the flanks all flipped or failed when the user changed module or tooth count in 0.16.4. The Root Fillet Radius input is no dimension any more; it enters through `F`, `R` and `L`.
+
+All arcs are created from coordinates and then joined with exactly one coincident per joint, including their centre. Passing the selected point itself as an arc centre over-constrained the sketch when that point was the (fixed) sketch origin. There are no tangent constraints: tangency follows from the coordinates. Later nodes read `rS` and `psi(rS)` back from `S`'s own dimensions (`sqrt(Sx²+Sy²)`, `atan(Sx/Sy)`), which keeps every expression below 5,000 characters.
+
+Fusion may draw a spline tangent handle centred on its fit point or one-sided. The creator measures the handle it receives and dimensions the matching end (if centred: at `S` the outer end, at `Q` the inner end, at half length). The results are recorded as `startHandle` and `tipHandle` in the metadata.
+
+Per tooth there are 9 profile curves (2 root arcs, 2 fillet arcs, 2 lines, 2 splines, 1 tip arc), one construction centreline and 31 dimensions. The previous model had about 46 line segments and 90 dimensions. The pattern rotates the open tooth `z` times; `X'` of one tooth coincides mathematically with `X` of the next.
 
 ## Parametric persistence
 
-Version 0.5 saves only `teeth`, `module`, `fillet`, `pressure_angle` and `backlash` as User Parameters. Version 0.4 used `pitch` instead of `module`. Pitch diameter becomes an inline expression `module * teeth`, including in the pitch circle's diameter dimension. The dialog displays the diameter in a read-only text box that updates during validation, even before a centre point is selected. Module is displayed in mm; internal Python and Fusion mathematics use cm, including for module.
-
-The calculation network exists locally in Python while the object is created; helper calculations expand into model parameter expressions. Previously created coordinate dimensions are reused as references where possible. Two extra helper points represent the root corner and fillet centre and provide four standard coordinate dimensions. This avoids naive expansion that would produce expressions approaching 400,000 characters. The current test suite checks that coordinate expressions stay below 10,000 characters.
+The five inputs are `teeth`, `module`, `fillet`, `pressure_angle` and `backlash`, stored as sketch-owned dimensions (`sketch_storage.py`). Pitch diameter becomes an inline expression `module * teeth`, including in the pitch circle's diameter dimension. The dialog displays the diameter in a read-only text box that updates during validation, even before a centre point is selected. Module is displayed in mm; internal Python and Fusion mathematics use cm, including for module.
 
 Expressions follow Fusion's unit rules: trigonometric arguments are angles, inverse trigonometric functions return angles and square roots receive dimensionless arguments. Calculated lengths are converted back to cm. Python mathematics uses radians for pressure angle; Fusion input and the User Parameter are displayed in degrees. Original input expressions are saved in the five favourite parameters. Standard sketch dimensions and pattern model parameters remain, but intermediate calculation nodes create no User Parameters of their own. The number of contour points and coordinate dimensions does not increase with the two extra inputs.
 
-The cleanup tool upgrades metadata from schema 1 to 2, reuses existing coordinate dimensions and rewrites references to helper User Parameters. It replaces neither contour curves nor the Circular Pattern. Only User Parameters marked deletable by Fusion are removed; remaining dependencies are reported. Execution takes place in one command transaction. Conversion needs verification in Fusion, including Undo and survival of existing Extrude profiles.
+The native CircularPatternConstraint receives an expression for quantity and 360° for the total angle. Only the nine profile curves are included in the pattern. The pitch circle, the tooth centreline and the spline tangent handles are construction geometry; there are no sector lines.
 
-New gears use schema 4, where `inputs` contains the five parameter names including `module`, and the backlash convention is stated explicitly. Old gears retain their existing expressions and diameter control. Schema 1 cleanup continues using the old mathematical model through a separate adapter, `build_legacy_tooth_from_inputs`, so the old Pitch Diameter input is never misinterpreted as Module. The adapter supports three or five diameter-based values. `build_tooth` and `build_tooth_from_inputs` now use Module as the second value; the latter accepts three values with default angle/backlash or all five.
+Metadata: `kind: spur-gear`, `profile: involute-fitted-spline-v1`, `backlashConvention: total-pair-backlash-half-per-gear`, `tipHandle`, `mirror`, `masterTokens` (the nine master curves) and `splineTokens`. Old line-based gears are not supported (the plugin is under development).
 
-The native CircularPatternConstraint receives an expression for quantity and 360° for the total angle. Only normal geometry is included in the pattern. The pitch circle and sector lines are construction geometry.
-
-Metadata is stored using Attributes on the sketch and relevant entities. No Preview Custom Features are used. A command transaction is aborted through `executeFailed` if creation fails. All six creation commands, generic object editing and legacy parameter cleanup now batch their mutations with `isComputeDeferred`, including input dimensions. `sketch_compute.py` temporarily rolls the timeline back to immediately after the sketch if downstream features are active, then restores computation before restoring the timeline, including on failure. The shared `batched_sketch_compute` wrapper covers Cogwheel, Rack, the ring backend (Internal Gear, Timing Belt and Timing Pulley), Distance Line creation/reuse, editing and cleanup. Nested batches retain the outer batch's ownership. This follows Autodesk's [documented procedure](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/fusion_Sketch_isComputeDeferred.htm). Local tests verify restoration order; native performance and downstream Extrude behaviour still need verification in Fusion.
+Metadata is stored using Attributes on the sketch and relevant entities. No Preview Custom Features are used. A command transaction is aborted through `executeFailed` if creation fails. All six creation commands and generic object editing batch their mutations with `isComputeDeferred`, including input dimensions. `sketch_compute.py` temporarily rolls the timeline back to immediately after the sketch if downstream features are active, then restores computation before restoring the timeline, including on failure. The shared `batched_sketch_compute` wrapper covers Cogwheel, Rack, the ring backend (Internal Gear, Timing Belt and Timing Pulley), Distance Line creation/reuse and editing. Nested batches retain the outer batch's ownership. This follows Autodesk's [documented procedure](https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/fusion_Sketch_isComputeDeferred.htm). Local tests verify restoration order; native performance and downstream Extrude behaviour still need verification in Fusion.
 
 Changes through Change Parameters go directly through Fusion's solver. The add-in does not monitor such changes. The user must therefore keep tooth count, radius, pressure angle and backlash within valid limits after creation as well.
 

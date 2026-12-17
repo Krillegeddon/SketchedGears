@@ -27,7 +27,7 @@ def run(context):
     try:
         from SketchedGears.timing_backend import create_timing_wheel
         from SketchedGears.distance_backend import create_distance_line
-        from SketchedGears.belt_geometry import build_timing_wheel
+        from SketchedGears.pulley_geometry import build_pulley
         from SketchedGears.identity import ATTRIBUTE_GROUP
         module = .5 / math.pi  # 5 mm pitch, expressed in internal cm.
         orientation = adsk.fusion.DimensionOrientations.AlignedDimensionOrientation
@@ -76,13 +76,14 @@ def run(context):
                 center = circle.centerSketchPoint
                 prefix = 'ProjectedWheel' + str(index + 1)
                 create_timing_wheel(design, sketch, center, (teeth, .01, module, .2, .12), {}, prefix)
-                masters = [curve for curve in sketch.sketchCurves.sketchLines
+                masters = [curve for curve in sketch.sketchCurves
                            if curve.attributes.itemByName(ATTRIBUTE_GROUP, prefix)
                            and curve.attributes.itemByName(ATTRIBUTE_GROUP, prefix).value.endswith('-master-tooth')]
                 if len(masters) != 1:
                     raise AssertionError('Expected one tagged master tooth.')
-                shape = build_timing_wheel(teeth, .01, module, .2, .12)
-                expected = [tuple(abs(v) for v in shape.xy(pair)) for pair in shape.points[:2]]
+                # The master is the left groove floor arc, between B and G.
+                shape = build_pulley(teeth, .01, module, .2, .12)
+                expected = [shape.position('B', -1), shape.position('G', -1)]
                 wheels.append((sketch, center, masters[0], expected))
                 profiles = [p for p in sketch.profiles if p.profileLoops.count == 2]
                 if len(profiles) != 1:
@@ -102,10 +103,10 @@ def run(context):
                 rows = []
                 for sketch, center, master, expected in wheels:
                     anchor = center.geometry
-                    errors = []
-                    for point, xy in zip((master.startSketchPoint, master.endSketchPoint), expected):
-                        p = point.geometry
-                        errors.append(math.hypot((p.x-anchor.x)-xy[0], (p.y-anchor.y)-xy[1])*10)
+                    ends = [(p.geometry.x-anchor.x, p.geometry.y-anchor.y)
+                            for p in (master.startSketchPoint, master.endSketchPoint)]
+                    errors = min(([math.dist(e, xy)*10 for e, xy in zip(order, expected)]
+                                  for order in (ends, ends[::-1])), key=max)
                     rows.append({'sketch': sketch.name, 'anchor_cm': [anchor.x, anchor.y],
                                  'master_offset_error_mm': max(errors),
                                  'passed': max(errors) < 1e-5,

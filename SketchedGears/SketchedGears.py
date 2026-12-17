@@ -23,6 +23,16 @@ try:
     from . import timing_command
 except Exception:
     _core_import_error = traceback.format_exc()
+    try:
+        # Deployment diagnostics: what Python actually finds in the add-in folder.
+        from pathlib import Path as _Path
+        _rows = []
+        for _file in sorted(_Path(__file__).resolve().parent.glob('*.py')):
+            _data = _file.read_bytes()
+            _rows.append(f'  {_file.name}: {len(_data)} bytes' + (' — CONTAINS NULL BYTES' if b'\0' in _data else ''))
+        _core_import_error += f'\nPython files in {_Path(__file__).resolve().parent}:\n' + '\n'.join(_rows)
+    except Exception:
+        _core_import_error += '\nCould not list the add-in folder:\n' + traceback.format_exc()
 
 
 COMMAND_ID = "SketchedGears_Create"
@@ -54,14 +64,14 @@ class Session:
         self.fillet = inputs.addValueInput("fillet", "Root Fillet Radius", "mm", adsk.core.ValueInput.createByString("0.15 mm"))
         self.pressure = inputs.addValueInput("pressure_angle", "Pressure Angle", "deg", adsk.core.ValueInput.createByString("20 deg"))
         self.backlash = inputs.addValueInput("backlash", "Backlash", "mm", adsk.core.ValueInput.createByString("0 mm"))
-        inputs.addTextBoxCommandInput("fixed", "", "Sketch-local inputs · Edit via Edit Object\nBacklash = tooth thinning for this gear.", 2, True)
+        inputs.addTextBoxCommandInput("fixed", "", "Sketch-local inputs · Edit via Edit Object\nBacklash = total for the gear pair (each gear thinned by half).", 2, True)
         self.status = inputs.addTextBoxCommandInput("status", "", "", 3, True)
         self.teeth.tooltip = f"Integer {MIN_TEETH}–{MAX_TEETH}. Inputs are stored in this sketch. Edit via Edit Object."
         self.module.tooltip = "Metric module in mm. Pitch Diameter = Module × Number Of Teeth. Expressions may reference a shared module parameter."
         self.pitch_info.tooltip = "Calculated reference diameter. Controlled by Module and Number Of Teeth."
-        self.fillet.tooltip = "Positive radius of the sampled tangent root rounding. Must fit the neighbouring segments."
+        self.fillet.tooltip = "Exact radius of the tangent root fillet arc between the root circle and the flank. Must fit the tooth space."
         self.pressure.tooltip = "Greater than 0° and less than 45°. Must leave a valid tooth tip and root for this tooth count."
-        self.backlash.tooltip = "Tooth thickness reduction along the pitch circle for THIS gear, shared equally between both flanks. Not the total allowance for a gear pair. Zero or greater."
+        self.backlash.tooltip = "TOTAL circular backlash of the gear pair. Each gear is thinned by half of this value along the pitch circle, split equally between both flanks. Use the same value (or a shared parameter) on both gears. Zero or greater."
         _connect(command.activate, Activate(self), self.handlers)
         _connect(command.preSelect, PreSelect(self), self.handlers)
         _connect(command.validateInputs, Validate(self), self.handlers)
@@ -130,7 +140,7 @@ class Validate(adsk.core.ValidateInputsEventHandler):
                     s.pitch_info.text = f"{diameter*10:.6g} mm"
             _, values, _, tooth = self.session.read()
             limit = tooth.values[tooth.name("fillet_limit")] * 10
-            self.session.status.text = f"Root fillet must be below {limit:.4g} mm.\nLine-approximated involute and root rounding."
+            self.session.status.text = f"Root fillet must be below {limit:.4g} mm.\nArc root and fillet, involute fitted spline per flank."
             if values[0] < 2 / math.sin(values[3])**2:
                 self.session.status.text += "\nLow tooth count: generated undercut is not modelled."
             args.areInputsValid = True
@@ -157,8 +167,20 @@ class Execute(adsk.core.CommandEventHandler):
             # Aborts the entire Fusion command transaction, including any user
             # parameters created before an API/solver failure.
             args.executeFailed = True
-            args.executeFailedMessage = str(error)
+            message = str(error)
             adsk.core.Application.get().log(traceback.format_exc())
+            if message.startswith("Cogwheel — "):
+                # A Fusion build failure (not an input error): rebuild in
+                # temporary sketches to find the real cause. Rolled back too.
+                try:
+                    from .cogwheel_diagnostics import diagnose
+                    summary, path = diagnose(s.design, s.sketch, values, error)
+                    message += "\n\n" + "\n".join(summary)
+                    if path:
+                        message += f"\n\nPlease send this report: {path}"
+                except Exception:
+                    adsk.core.Application.get().log(traceback.format_exc())
+            args.executeFailedMessage = message
 
 
 class Destroy(adsk.core.CommandEventHandler):

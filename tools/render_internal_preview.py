@@ -4,17 +4,18 @@ from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from SketchedGears.internal_geometry import build_internal_gear
-from SketchedGears.geometry import build_tooth
+from SketchedGears.geometry import build_tooth,tooth_outline
 
 
 def outline(gear,z,phase=0,offset=(0,0)):
+    """Whole contour with one tooth centred at angle `phase` from +X."""
+    seed = tooth_outline(gear,samples=16)[:-1]
     points = []
     for i in range(z):
-        a = i*2*math.pi/z+phase-math.pi/4
+        # tooth_outline runs clockwise over a tooth along +Y; the next tooth lies clockwise.
+        a = phase-math.pi/2-i*2*math.pi/z
         c,s = math.cos(a),math.sin(a)
-        for p in gear.points[:-1]:
-            x,y = gear.xy(p)
-            points.append((offset[0]+x*c-y*s,offset[1]+x*s+y*c))
+        points.extend((offset[0]+x*c-y*s,offset[1]+x*s+y*c) for x,y in seed)
     return points
 
 
@@ -37,7 +38,7 @@ def render():
 <g fill="none" stroke="#d97706" stroke-dasharray="6 5"><circle cx="430" cy="425" r="320"/>
 <circle cx="630" cy="425" r="120"/></g>
 <g fill="#2563eb"><circle cx="430" cy="425" r="4"/><circle cx="630" cy="425" r="4"/></g>
-<text x="24" y="824" font-family="sans-serif" font-size="14" fill="#475569">Involute flanks · Sampled roots and tips · Not a Fusion or manufacturing validation</text>
+<text x="24" y="824" font-family="sans-serif" font-size="14" fill="#475569">Arcs, tangent fillets and involute flanks · Not a Fusion or manufacturing validation</text>
 </svg>'''
     target = Path(__file__).resolve().parents[1]/'docs'/'internal-gear-preview.svg'
     target.write_text(svg,encoding='utf-8')

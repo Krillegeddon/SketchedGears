@@ -53,10 +53,14 @@ class EditorTests(unittest.TestCase):
                 pass
         class Entry:
             def __init__(self,name='',expression=''):
-                self.name,self.expression = name,expression
+                self._name,self.expression = name,expression
                 self.isValidExpression = True
                 self.isVisible = True
                 self.text = ''
+            @property
+            def name(self):
+                # Read-only, like Fusion's CommandInput.name.
+                return self._name
             def deleteMe(self):
                 raise AssertionError('Switching objects must reuse command inputs.')
         class Items:
@@ -146,8 +150,9 @@ class EditorTests(unittest.TestCase):
         self.assertFalse(fillet.isVisible)
         self.assertIn('thickness',s.read()[1])
         s.choose('Ring');s.choose('Cog');s.choose('Rack');s.choose('Belt')
-        self.assertEqual(len(command.commandInputs.created),8)
-        self.assertIs(s.entries['fillet'],fillet)
+        # Eight input fields plus Pitch, shown instead of Module for timing objects.
+        self.assertEqual(len(command.commandInputs.created),9)
+        self.assertIs(s.inputs['fillet'],fillet)
 
     def test_selecting_rack_point_inside_dialog_changes_object_and_execute_target(self):
         e,s,_ = self.make_session()
@@ -224,6 +229,29 @@ class EditorTests(unittest.TestCase):
             itemByName=lambda group,name:None,itemsByGroup=lambda group:[SimpleNamespace(name='Cog',value='center')]))
         self.assertEqual(e._selection_target([SimpleNamespace(entity=point)]),(self.sketch,'Cog'))
 
+    def test_pattern_copies_and_their_points_pick_the_gear(self):
+        e = self.editor
+        fusion = e.adsk.fusion
+        untagged = lambda: SimpleNamespace(itemsByGroup=lambda group: [])
+        seed = SimpleNamespace(parentSketch=self.sketch, attributes=SimpleNamespace(
+            itemsByGroup=lambda group: [SimpleNamespace(name='Cog', value='tooth-contour')]))
+        copy = SimpleNamespace(parentSketch=self.sketch, attributes=untagged())
+        stranger = SimpleNamespace(parentSketch=self.sketch, attributes=untagged())
+        point = SimpleNamespace(kind='point', parentSketch=self.sketch, attributes=untagged(),
+                                connectedEntities=[copy], geometry=SimpleNamespace(x=9, y=9, z=0))
+        pattern = SimpleNamespace(kind='pattern', entities=[seed], createdEntities=[copy, copy])
+        self.sketch.geometricConstraints = SimpleNamespace(count=2, item=lambda i: [object(), pattern][i])
+        fusion.CircularPatternConstraint = SimpleNamespace(
+            cast=lambda c: c if getattr(c, 'kind', None) == 'pattern' else None)
+        fusion.SketchPoint = SimpleNamespace(cast=lambda c: c if getattr(c, 'kind', None) == 'point' else None)
+        try:
+            self.assertEqual(e._target_for_entity(copy), (self.sketch, 'Cog'))
+            self.assertEqual(e._target_for_entity(point), (self.sketch, 'Cog'))
+            self.assertEqual(e._target_for_entity(seed), (self.sketch, 'Cog'))
+            self.assertIsNone(e._target_for_entity(stranger))
+        finally:
+            del fusion.CircularPatternConstraint, fusion.SketchPoint
+
     def test_pitch_labels_and_conversion_switch_without_changing_gear_module(self):
         import math
         _, s, _ = self.make_session()
@@ -239,3 +267,5 @@ class EditorTests(unittest.TestCase):
         s.choose('Cog')
         self.assertEqual(s.entries['module'].name, 'Module')
         self.assertEqual(s.entries['module'].expression, '1 mm')
+        self.assertTrue(s.entries['module'].isVisible)
+        self.assertFalse(s.inputs['pitch'].isVisible)

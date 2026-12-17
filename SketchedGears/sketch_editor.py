@@ -21,6 +21,7 @@ _FIELDS = {'teeth':('Number Of Teeth',''),'module':('Module','mm'),
            'backlash':('Backlash','mm'),'back_thickness':('Back Thickness','mm'),
            'thickness':('Thickness','mm'),'tooth_height':('Tooth Height','mm'),
            'flank_angle':('Flank Angle','deg'),
+           'pitch':('Pitch','mm'),
            'clearance':('Clearance','mm'),
            'belt_teeth':('Belt Number Of Teeth',''),
            'wheel_one_teeth':('Wheel 1 Number Of Teeth',''),
@@ -44,8 +45,46 @@ def _connect(event,handler,storage):
     storage.append((event,handler))
 
 
+def _items(collection):
+    """Fusion returns arrays as lists, collections with count/item, or None."""
+    if collection is None:
+        return []
+    if hasattr(collection,'count') and hasattr(collection,'item'):
+        return [collection.item(i) for i in range(collection.count)]
+    return list(collection)
+
+
+def _tag(entity,allowed):
+    attributes = getattr(entity,'attributes',None)
+    for attr in (attributes.itemsByGroup(ATTRIBUTE_GROUP) or []) if attributes else []:
+        if attr.name in allowed:
+            return attr.name
+    return None
+
+
+def _pattern_seeds(sketch,curve):
+    """Seed curves of the circular pattern that created `curve` (copies carry no tags).
+
+    Looked up when picking instead of tagging copies at creation: a changed tooth
+    count makes Fusion create new, untagged copies.
+    """
+    cls = getattr(adsk.fusion,'CircularPatternConstraint',None)
+    constraints = getattr(sketch,'geometricConstraints',None)
+    if cls is None or constraints is None:
+        return []
+    for constraint in _items(constraints):
+        pattern = cls.cast(constraint)
+        if pattern and any(created == curve for created in _items(pattern.createdEntities)):
+            return _items(pattern.entities)
+    return []
+
+
 def _target_for_entity(entity):
-    """Resolve a tagged sketch entity selected before or within the dialog."""
+    """Resolve a sketch entity of a SketchedGears object selected before or within the dialog.
+
+    Accepts tagged entities (centre point, master tooth), any curve of a pattern
+    copy, any point on such a curve, and a point coincident with an anchor.
+    """
     if entity is None:
         return None
     candidates = [entity]
@@ -61,26 +100,34 @@ def _target_for_entity(entity):
     parent = getattr(entity,'parentSketch',None)
     native_sketch = getattr(sketch,'nativeObject',None) or sketch
     native_parent = getattr(parent,'nativeObject',None) or parent
-    attributes = getattr(entity,'attributes',None)
     if not sketch or native_parent != native_sketch:
         return None
-    allowed = {m['prefix'] for m in objects(sketch)}
-    tagged = (attributes.itemsByGroup(ATTRIBUTE_GROUP) or []) if attributes else []
-    for attr in tagged:
-        if attr.name not in allowed:
-            continue
-        return sketch,attr.name
-    # Accept coincident endpoints when explicitly picking a rack start point.
+    available = objects(sketch)
+    allowed = {m['prefix'] for m in available}
+    prefix = _tag(entity,allowed)
+    if prefix:
+        return sketch,prefix
     cls = getattr(adsk.fusion,'SketchPoint',None)
     point = cls.cast(entity) if cls else None
+    curves = _items(getattr(point,'connectedEntities',None)) if point else [entity]
+    for curve in curves:
+        prefix = _tag(curve,allowed) or next(
+            (found for found in (_tag(seed,allowed) for seed in _pattern_seeds(sketch,curve)) if found),None)
+        if prefix:
+            return sketch,prefix
+    # Accept coincident endpoints when explicitly picking a rack start point.
     if point:
-        for metadata in objects(sketch):
-            if 'anchorToken' not in metadata:continue
-            target = (sketch,metadata['prefix'])
-            anchor = resolve(adsk.fusion.Design.cast(app.activeProduct),sketch,metadata['anchorToken'])
+        design = adsk.fusion.Design.cast(app.activeProduct)
+        for metadata in available:
+            if 'anchorToken' not in metadata:
+                continue
+            try:
+                anchor = resolve(design,sketch,metadata['anchorToken'])
+            except ValueError:  # one object with a deleted anchor must not block the others
+                continue
             p,a = point.geometry,anchor.geometry
             if (p.x-a.x)**2+(p.y-a.y)**2+(p.z-a.z)**2 <= 1e-12:
-                return target
+                return sketch,metadata['prefix']
     return None
 
 
@@ -95,7 +142,8 @@ class Session:
     def __init__(self,command,sketch,design,preferred):
         self.command,self.sketch,self.design = command,sketch,design
         self.handlers = []
-        self.entries = {}
+        self.entries = {}  # input key -> the command input currently showing it
+        self.inputs = {}  # field id -> command input, created once each
         self.loading = False
         self.available = objects(sketch)
         if not self.available:
@@ -148,18 +196,29 @@ class Session:
             if timing:
                 expressions['module'] = pitch_expression(expressions['module'])
             # Fusion can reject deleting and recreating identical input ids in
-            # inputChanged. Create each field once and only switch visibility.
-            for key,entry in self.entries.items():
-                entry.isVisible = key in metadata['inputRecords']
-            for key in metadata['inputRecords']:
-                if key in self.entries:
-                    self.entries[key].expression = expressions[key]
+            # inputChanged, and a command input's name is read-only. Create each
+            # field once (timing objects show Pitch instead of Module as a
+            # separate field) and only switch visibility.
+            fields = {key:('pitch' if timing and key == 'module' else key) for key in metadata['inputRecords']}
+            for field,entry in self.inputs.items():
+                entry.isVisible = field in fields.values()
+            self.entries = {}
+            for key,field in fields.items():
+                if field in self.inputs:
+                    self.inputs[field].expression = expressions[key]
                 else:
-                    label,unit = _FIELDS[key]
-                    self.entries[key] = self.command.commandInputs.addValueInput('edit_'+key,label,unit,
+                    label,unit = _FIELDS[field]
+                    self.inputs[field] = self.command.commandInputs.addValueInput('edit_'+field,label,unit,
                         adsk.core.ValueInput.createByString(expressions[key]))
-            self.entries['module'].name = 'Pitch' if timing else 'Module'
-            self.entries['module'].tooltip = 'Distance between teeth along the pitch line.' if timing else 'Metric gear module.'
+                    if field == 'pitch':
+                        self.inputs[field].tooltip = 'Distance between teeth along the pitch line.'
+                    elif field == 'module':
+                        self.inputs[field].tooltip = 'Metric gear module.'
+                self.entries[key] = self.inputs[field]
+            if 'backlash' in self.entries:
+                self.entries['backlash'].tooltip = (
+                    'TOTAL circular backlash of the gear pair; this cogwheel is thinned by half of it.'
+                    if metadata['kind'] in ('spur-gear', 'internal-gear') else 'Tooth thinning for this object.')
             self.validate()
         finally:
             self.loading = False
@@ -193,7 +252,9 @@ class Session:
             if shape.name('fillet_limit') in shape.values:
                 text += f"\nRoot fillet must be below {shape.values[shape.name('fillet_limit')]*10:.5g} mm."
             if metadata['kind'] == 'timing-cogwheel':
-                text += '\nTrapezoidal · Independent timing profile inputs'
+                text += ('\nArcs and straight flanks · Matches Timing Belt'
+                         if 'flank_angle' in metadata['inputRecords'] else
+                         '\nTrapezoidal · Independent timing profile inputs')
             elif metadata['kind'] == 'timing-belt':
                 text += ('\nTwo arcs / two straight flanks · Backing midline pitch'
                          if 'flank_angle' in metadata['inputRecords'] else

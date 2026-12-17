@@ -8,7 +8,7 @@ import adsk.fusion
 from .fusion_backend import next_prefix
 
 from .timing_backend import create_timing_wheel
-from .belt_geometry import build_timing_wheel_from_inputs,TIMING_WHEEL_INPUT_KEYS
+from .pulley_geometry import build_pulley_from_inputs,PULLEY_INPUT_KEYS
 
 COMMAND_ID = 'SketchedGears_CreateTimingCogwheel'
 _handlers = []
@@ -28,7 +28,7 @@ class Session:
         self.command,self.sketch,self.design,self.selected = command,sketch,design,selected
         self.handlers = []
         inputs = command.commandInputs
-        command.setDialogInitialSize(410,480)
+        command.setDialogInitialSize(410,520)
         self.center = inputs.addSelectionInput('center','Center Point','Select the timing pulley centre in the active sketch')
         self.center.addSelectionFilter('SketchPoints');self.center.setSelectionLimits(1,1)
         self.entries = {}
@@ -37,11 +37,13 @@ class Session:
                 ('module','Pitch','mm','5 mm'),
                 ('thickness','Belt Thickness','mm','2 mm'),
                 ('tooth_height','Tooth Height','mm','1.2 mm'),
+                ('flank_angle','Flank Angle','deg','20 deg'),
                 ('clearance','Clearance','mm','0.1 mm')):
             self.entries[key] = inputs.addValueInput(key,label,unit,adsk.core.ValueInput.createByString(default))
         self.entries['thickness'].tooltip = 'Backing thickness, excluding teeth. Match the belt: half this value offsets the wheel lands below the pitch circle.'
+        self.entries['flank_angle'].tooltip = "The belt's Flank Angle: angle between a straight belt flank and the inward radius at its root."
         self.entries['clearance'].tooltip = 'Radial clearance plus per-side groove widening on the pitch line.'
-        inputs.addTextBoxCommandInput('profile','','Trapezoidal · Independent inputs.\nMatch Pitch, Belt Thickness and Tooth Height to your belt. User Parameter expressions are supported.',3,True)
+        inputs.addTextBoxCommandInput('profile','','Arcs and straight flanks · Matches Timing Belt.\nMatch Pitch, Belt Thickness, Tooth Height and Flank Angle to your belt. User Parameter expressions are supported.',3,True)
         self.status = inputs.addTextBoxCommandInput('status','','',4,True)
         connect(command.activate,Activate(self),self.handlers)
         connect(command.preSelect,PreSelect(self),self.handlers)
@@ -58,15 +60,15 @@ class Session:
         if not center or center.parentSketch != self.sketch or abs(center.geometry.z)>1e-6:
             raise ValueError('Select a centre point on the active sketch plane.')
         values,expressions = [],{}
-        for key in TIMING_WHEEL_INPUT_KEYS:
+        for key in PULLEY_INPUT_KEYS:
             entry = self.entries[key]
-            unit = '' if key == 'teeth' else 'mm'
+            unit = {'teeth':'','flank_angle':'deg'}.get(key,'mm')
             if not entry.isValidExpression or not is_valid_expression(self.design.unitsManager,entry.expression,unit):
                 raise ValueError('Enter a valid expression for '+entry.name+'.')
             value, expression = timing_input(key, evaluate_expression(self.design.unitsManager,entry.expression,unit), entry.expression)
             values.append(value)
             expressions[key] = expression
-        shape = build_timing_wheel_from_inputs(values,prefix=name)
+        shape = build_pulley_from_inputs(values,prefix=name)
         return center,values,expressions,shape
 
     def validate(self):
@@ -105,7 +107,7 @@ class Validate(adsk.core.ValidateInputsEventHandler):
 class Changed(adsk.core.InputChangedEventHandler):
     def __init__(self,s):super().__init__();self.s=s
     def notify(self,args):
-        if args.input and args.input.id in ('module','thickness','tooth_height','teeth','clearance','center','name'):
+        if args.input and args.input.id in ('module','thickness','tooth_height','flank_angle','teeth','clearance','center','name'):
             self.s.validate()
 
 
@@ -147,7 +149,7 @@ class Created(adsk.core.CommandCreatedEventHandler):
 def register(ui,panel):
     definition=ui.commandDefinitions.itemById(COMMAND_ID)
     if not definition:
-        definition=ui.commandDefinitions.addButtonDefinition(COMMAND_ID,'Timing Pulley','Create a standalone timing pulley from pitch and trapezoidal profile dimensions.')
+        definition=ui.commandDefinitions.addButtonDefinition(COMMAND_ID,'Timing Pulley','Create a standalone timing pulley that matches a Timing Belt.')
     definition.name = 'Timing Pulley'
     connect(definition.commandCreated,Created(),_handlers)
     if not panel.controls.itemById(COMMAND_ID):panel.controls.addCommand(definition)
